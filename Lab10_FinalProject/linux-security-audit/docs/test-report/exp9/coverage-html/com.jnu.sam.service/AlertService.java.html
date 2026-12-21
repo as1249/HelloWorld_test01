@@ -74,7 +74,7 @@ public class AlertService {
     }
 
     public List&lt;Alert&gt; listRecent(int limit) {
-<span class="nc" id="L77">        return alerts.findRecent(limit);</span>
+<span class="fc" id="L77">        return alerts.findRecent(limit);</span>
     }
 
     public List&lt;Alert&gt; listByStatus(AlertStatus status) {
@@ -121,7 +121,7 @@ public class AlertService {
     }
 
     public int countAll() {
-<span class="nc" id="L124">        return (int) alerts.count();</span>
+<span class="fc" id="L124">        return (int) alerts.count();</span>
     }
 
     public int countBySeverity(Severity severity) {

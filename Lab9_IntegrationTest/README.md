@@ -5,7 +5,7 @@
 
 ## 测试范围
 
-新增 5 个集成测试类、21 个集成测试用例：
+新增 5 个集成测试类、21 个集成测试用例；补充 Web 演示层后新增 `WebServerIntegrationTest`（2 个用例），共 6 个集成测试类、23 个集成用例：
 
 | 测试类 | 用例数 | 覆盖链路 |
 | --- | --- | --- |
@@ -14,16 +14,17 @@
 | AuthRbacIntegrationTest | 7 | 认证 + RBAC 对注册、审计、阻断的跨服务约束 |
 | NotificationIntegrationTest | 4 | 告警 → 通知渠道，失败重试/低级别过滤/多渠道 |
 | ApplicationContextIntegrationTest | 2 | 真实装配 ApplicationContext、种子账号/规则 |
+| WebServerIntegrationTest | 2 | Web 登录、页面全流程（节点/指标/日志/告警/报表）与 RBAC 拒绝 |
 
-项目没有 Web 模块，接口测试直接针对 Service 公共接口，覆盖正常返回、参数异常、权限异常、资源冲突与跨模块副作用。
+原项目没有 Web 模块，接口测试直接针对 Service 公共接口；答辩前补充本地 Web 演示层（JDK HttpServer），`WebServerIntegrationTest` 通过 HTTP 验证登录、页面流程与 RBAC。
 
 ## 执行结果
 
-- 与实验八 91 个单元测试合计：21 个测试类、112 个用例全部通过（0 失败、0 跳过），约 1.9 秒
-- 整体行覆盖率：80.9%（1358/1678）；指令 81.6%；分支 69.1%；方法 79.8%
-- 核心模块（不含 app 演示入口）行覆盖率：86.4%
-- 分模块：service 92.7%、domain 91.6%、firewall 94.6%、util 85.5%、repository 80.6%、notify 76.1%、app 27.3%
-- 首轮 111/112 通过，1 个失败是集成用例对操作日志条数预期写少一条，修正测试预期后全部通过（不涉及业务代码）
+- 与实验八 91 个单元测试合计：22 个测试类、114 个用例全部通过（0 失败、0 跳过）
+- 整体行覆盖率：81.7%（1827/2236）；指令 82.9%；分支 68.7%；方法 83.3%
+- 核心模块（不含 app 演示入口）行覆盖率：87.0%
+- 分模块：service 93.7%、domain 92.7%、firewall 94.6%、util 85.5%、repository 80.6%、notify 76.1%、app 70.4%
+- 原 112 个用例首轮 111/112 通过，1 个失败是集成用例对操作日志条数预期写少一条，修正测试预期后全部通过；新增 Web 测试后最终 114/114 通过
 
 ## 缺陷记录（GitHub Issues，已关闭）
 
@@ -35,7 +36,7 @@
 
 ## 文件
 
-- `junit-summary.png`：21 个测试类、112 个用例全部通过的结果汇总
+- `junit-summary.png`：22 个测试类、114 个用例全部通过的结果汇总
 - `coverage.png`：JaCoCo 覆盖率报告
 - `junit-output.txt`：JUnit 控制台输出
 

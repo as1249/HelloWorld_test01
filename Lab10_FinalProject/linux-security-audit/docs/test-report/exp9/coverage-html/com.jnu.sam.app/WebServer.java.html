@@ -1,0 +1,931 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WebServer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.app</a> &gt; <span class="el_source">WebServer.java</span></div><h1>WebServer.java</h1><pre class="source lang-java linenums">package com.jnu.sam.app;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.common.TimeUtils;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertStatus;
+import com.jnu.sam.domain.AuditReport;
+import com.jnu.sam.domain.AuditVerifyResult;
+import com.jnu.sam.domain.BlockRecord;
+import com.jnu.sam.domain.LogSnapshot;
+import com.jnu.sam.domain.MonitorMetric;
+import com.jnu.sam.domain.OperationLog;
+import com.jnu.sam.domain.Permission;
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.service.BlockService;
+import com.jnu.sam.service.ReportService;
+import com.jnu.sam.util.HashUtils;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Web 演示入口。
+ *
+ * &lt;p&gt;使用 JDK 自带的 {@code com.sun.net.httpserver} 提供本地网页，复用实验六的
+ * 全部 Service 与内存仓储，不引入任何第三方运行依赖。支持登录、节点注册、
+ * 指标上报、日志基线/校验、告警处置、阻断和报表导出。&lt;/p&gt;
+ *
+ * &lt;p&gt;启动：{@code java -cp build/classes com.jnu.sam.app.WebServer}，然后访问
+ * {@code http://localhost:8080}。默认账号：admin / Admin@123、auditor / Audit@123。&lt;/p&gt;
+ */
+public final class WebServer {
+
+    private static final String DEMO_LOG =
+            &quot;Dec 07 09:01:22 web-01 sshd[1201]: Accepted password for deploy from 10.0.0.5\n&quot;
+            + &quot;Dec 07 09:03:10 web-01 sshd[1215]: Accepted publickey for ops from 10.0.0.8\n&quot;
+            + &quot;Dec 07 09:10:44 web-01 sudo: deploy : TTY=pts/0 ; PWD=/opt/app ; COMMAND=/bin/systemctl restart app&quot;;
+    private static final String TAMPER_SUFFIX =
+            &quot;\nDec 07 03:14:07 web-01 sshd[1900]: Accepted password for root from 203.0.113.9&quot;;
+
+    private final ApplicationContext context;
+    private final HttpServer server;
+    private final ExecutorService executor;
+<span class="fc" id="L67">    private final Map&lt;String, Session&gt; sessions = new ConcurrentHashMap&lt;String, Session&gt;();</span>
+
+<span class="fc" id="L69">    public WebServer(ApplicationContext context, int port) throws IOException {</span>
+<span class="fc" id="L70">        this.context = context;</span>
+<span class="fc" id="L71">        this.server = HttpServer.create(new InetSocketAddress(port), 0);</span>
+<span class="fc" id="L72">        this.executor = Executors.newSingleThreadExecutor();</span>
+<span class="fc" id="L73">        this.server.setExecutor(this.executor);</span>
+<span class="fc" id="L74">        this.server.createContext(&quot;/&quot;, exchange -&gt; handle(exchange));</span>
+<span class="fc" id="L75">    }</span>
+
+    public void start() {
+<span class="fc" id="L78">        server.start();</span>
+<span class="fc" id="L79">    }</span>
+
+    public void stop() {
+<span class="fc" id="L82">        server.stop(0);</span>
+<span class="fc" id="L83">        executor.shutdownNow();</span>
+<span class="fc" id="L84">    }</span>
+
+    public int getPort() {
+<span class="fc" id="L87">        return server.getAddress().getPort();</span>
+    }
+
+    public static void main(String[] args) throws Exception {
+<span class="nc" id="L91">        int port = 8080;</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (args.length &gt; 0) {</span>
+            try {
+<span class="nc" id="L94">                port = Integer.parseInt(args[0]);</span>
+<span class="nc" id="L95">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L96">                System.err.println(&quot;端口必须是数字，默认使用 8080&quot;);</span>
+<span class="nc" id="L97">                port = 8080;</span>
+<span class="nc" id="L98">            }</span>
+        }
+<span class="nc" id="L100">        final WebServer web = new WebServer(ApplicationContext.bootstrap(), port);</span>
+<span class="nc" id="L101">        Runtime.getRuntime().addShutdownHook(new Thread(() -&gt; web.stop()));</span>
+<span class="nc" id="L102">        web.start();</span>
+<span class="nc" id="L103">        System.out.println(&quot;============================================================&quot;);</span>
+<span class="nc" id="L104">        System.out.println(&quot;  Linux 服务器安全监控与审计平台 · Web 演示版已启动&quot;);</span>
+<span class="nc" id="L105">        System.out.println(&quot;  http://localhost:&quot; + web.getPort());</span>
+<span class="nc" id="L106">        System.out.println(&quot;  管理员：admin / Admin@123    审计员：auditor / Audit@123&quot;);</span>
+<span class="nc" id="L107">        System.out.println(&quot;  按 Ctrl+C 停止服务&quot;);</span>
+<span class="nc" id="L108">        System.out.println(&quot;============================================================&quot;);</span>
+<span class="nc" id="L109">        new CountDownLatch(1).await();</span>
+<span class="nc" id="L110">    }</span>
+
+    // -------------------- HTTP 入口 --------------------
+
+    private void handle(HttpExchange exchange) throws IOException {
+        try {
+<span class="fc" id="L116">            route(exchange);</span>
+<span class="fc" id="L117">        } catch (BizException e) {</span>
+<span class="fc" id="L118">            sendError(exchange, 400, e.getMessage());</span>
+<span class="nc" id="L119">        } catch (Exception e) {</span>
+<span class="nc" id="L120">            sendError(exchange, 500, &quot;服务器内部错误：&quot; + e.getMessage());</span>
+        } finally {
+<span class="fc" id="L122">            exchange.close();</span>
+        }
+<span class="fc" id="L124">    }</span>
+
+    private void route(HttpExchange exchange) throws IOException {
+<span class="fc" id="L127">        String path = exchange.getRequestURI().getPath();</span>
+<span class="fc" id="L128">        String method = exchange.getRequestMethod();</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">        if (&quot;/favicon.ico&quot;.equals(path)) {</span>
+<span class="nc" id="L130">            exchange.sendResponseHeaders(204, -1);</span>
+<span class="nc" id="L131">            return;</span>
+        }
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (&quot;/login&quot;.equals(path)) {</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">            if (&quot;POST&quot;.equalsIgnoreCase(method)) {</span>
+<span class="fc" id="L135">                loginPost(exchange);</span>
+            } else {
+<span class="fc" id="L137">                sendHtml(exchange, 200, loginPage(null));</span>
+            }
+<span class="fc" id="L139">            return;</span>
+        }
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (&quot;/logout&quot;.equals(path)) {</span>
+<span class="nc" id="L142">            logout(exchange);</span>
+<span class="nc" id="L143">            return;</span>
+        }
+
+<span class="fc" id="L146">        Session session = session(exchange);</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        SysUser user = session == null ? null : sessionUser(session);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        if (user == null) {</span>
+<span class="fc" id="L149">            redirect(exchange, &quot;/login&quot;);</span>
+<span class="fc" id="L150">            return;</span>
+        }
+
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        if (&quot;/&quot;.equals(path)) {</span>
+<span class="nc" id="L154">            redirect(exchange, &quot;/dashboard&quot;);</span>
+<span class="nc" id="L155">            return;</span>
+        }
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (&quot;GET&quot;.equalsIgnoreCase(method)) {</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">            if (&quot;/dashboard&quot;.equals(path)) {</span>
+<span class="fc" id="L159">                sendHtml(exchange, 200, layout(session, user, &quot;安全运营看板&quot;, &quot;dashboard&quot;, dashboardBody()));</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">            } else if (&quot;/nodes&quot;.equals(path)) {</span>
+<span class="fc" id="L161">                sendHtml(exchange, 200, layout(session, user, &quot;节点管理&quot;, &quot;nodes&quot;, nodesBody()));</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">            } else if (&quot;/logs&quot;.equals(path)) {</span>
+<span class="fc" id="L163">                sendHtml(exchange, 200, layout(session, user, &quot;日志审计&quot;, &quot;logs&quot;, logsBody()));</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            } else if (&quot;/alerts&quot;.equals(path)) {</span>
+<span class="fc" id="L165">                sendHtml(exchange, 200, layout(session, user, &quot;告警中心&quot;, &quot;alerts&quot;, alertsBody()));</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">            } else if (&quot;/reports&quot;.equals(path)) {</span>
+<span class="fc" id="L167">                sendHtml(exchange, 200, layout(session, user, &quot;审计报表&quot;, &quot;reports&quot;, reportsBody(days(exchange))));</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">            } else if (&quot;/reports/html&quot;.equals(path)) {</span>
+<span class="fc" id="L169">                reportHtml(exchange, days(exchange));</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">            } else if (&quot;/reports/csv&quot;.equals(path)) {</span>
+<span class="fc" id="L171">                reportCsv(exchange, days(exchange));</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">            } else if (&quot;/audit&quot;.equals(path)) {</span>
+<span class="nc" id="L173">                sendHtml(exchange, 200, layout(session, user, &quot;操作日志&quot;, &quot;audit&quot;, auditBody()));</span>
+            } else {
+<span class="nc" id="L175">                sendError(exchange, 404, &quot;页面不存在：&quot; + path);</span>
+            }
+<span class="fc" id="L177">            return;</span>
+        }
+
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        if (&quot;POST&quot;.equalsIgnoreCase(method)) {</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            if (&quot;/nodes/register&quot;.equals(path)) {</span>
+<span class="fc" id="L182">                registerServer(exchange, session, user);</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">            } else if (&quot;/nodes/heartbeat&quot;.equals(path)) {</span>
+<span class="nc" id="L184">                heartbeat(exchange, session);</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">            } else if (&quot;/nodes/upload&quot;.equals(path)) {</span>
+<span class="fc" id="L186">                uploadMetric(exchange, session);</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            } else if (&quot;/logs&quot;.equals(path)) {</span>
+<span class="fc" id="L188">                logsPost(exchange, session, user);</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">            } else if (&quot;/alerts/ack&quot;.equals(path)) {</span>
+<span class="nc" id="L190">                ackAlert(exchange, session, user);</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">            } else if (&quot;/alerts/resolve&quot;.equals(path)) {</span>
+<span class="nc" id="L192">                resolveAlert(exchange, session, user);</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">            } else if (&quot;/alerts/block&quot;.equals(path)) {</span>
+<span class="fc" id="L194">                blockAlert(exchange, session, user);</span>
+            } else {
+<span class="nc" id="L196">                sendError(exchange, 404, &quot;页面不存在：&quot; + path);</span>
+            }
+<span class="fc" id="L198">            return;</span>
+        }
+
+<span class="nc" id="L201">        sendError(exchange, 405, &quot;不支持的请求方法：&quot; + method);</span>
+<span class="nc" id="L202">    }</span>
+
+    // -------------------- 登录与会话 --------------------
+
+    private void loginPost(HttpExchange exchange) throws IOException {
+<span class="fc" id="L207">        Map&lt;String, String&gt; form = form(exchange);</span>
+        try {
+<span class="fc" id="L209">            SysUser user = context.getAuthService().login(form.get(&quot;username&quot;), form.get(&quot;password&quot;), clientIp(exchange));</span>
+<span class="fc" id="L210">            String sid = UUID.randomUUID().toString();</span>
+<span class="fc" id="L211">            sessions.put(sid, new Session(user.getUsername()));</span>
+<span class="fc" id="L212">            exchange.getResponseHeaders().set(&quot;Set-Cookie&quot;, &quot;SAM_SID=&quot; + sid + &quot;; Path=/; HttpOnly&quot;);</span>
+<span class="fc" id="L213">            redirect(exchange, &quot;/dashboard&quot;);</span>
+<span class="fc" id="L214">        } catch (BizException e) {</span>
+<span class="fc" id="L215">            sendHtml(exchange, 200, loginPage(e.getMessage()));</span>
+<span class="fc" id="L216">        }</span>
+<span class="fc" id="L217">    }</span>
+
+    private void logout(HttpExchange exchange) throws IOException {
+<span class="nc" id="L220">        Session session = session(exchange);</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">        if (session != null) {</span>
+<span class="nc" id="L222">            sessions.values().remove(session);</span>
+        }
+<span class="nc" id="L224">        exchange.getResponseHeaders().set(&quot;Set-Cookie&quot;, &quot;SAM_SID=; Path=/; Max-Age=0; HttpOnly&quot;);</span>
+<span class="nc" id="L225">        redirect(exchange, &quot;/login&quot;);</span>
+<span class="nc" id="L226">    }</span>
+
+    private Session session(HttpExchange exchange) {
+<span class="fc" id="L229">        String sid = cookie(exchange, &quot;SAM_SID&quot;);</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        return sid == null ? null : sessions.get(sid);</span>
+    }
+
+    private SysUser sessionUser(Session session) {
+<span class="fc" id="L234">        return context.getUsers().findByUsername(session.username).orElse(null);</span>
+    }
+
+    private static final class Session {
+        private final String username;
+        private String flash;
+        private boolean flashError;
+
+<span class="fc" id="L242">        private Session(String username) {</span>
+<span class="fc" id="L243">            this.username = username;</span>
+<span class="fc" id="L244">        }</span>
+    }
+
+    private void flash(Session session, String message, boolean error) {
+<span class="fc" id="L248">        session.flash = message;</span>
+<span class="fc" id="L249">        session.flashError = error;</span>
+<span class="fc" id="L250">    }</span>
+
+    private String consumeFlash(Session session) {
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (session.flash == null) {</span>
+<span class="fc" id="L254">            return &quot;&quot;;</span>
+        }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        String cls = session.flashError ? &quot;flash error&quot; : &quot;flash ok&quot;;</span>
+<span class="fc" id="L257">        String html = &quot;&lt;div class=\&quot;&quot; + cls + &quot;\&quot;&gt;&quot; + esc(session.flash) + &quot;&lt;/div&gt;&quot;;</span>
+<span class="fc" id="L258">        session.flash = null;</span>
+<span class="fc" id="L259">        return html;</span>
+    }
+
+    // -------------------- 页面：登录 --------------------
+
+    private String loginPage(String error) {
+<span class="fc" id="L265">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L266">        body.append(&quot;&lt;div class=\&quot;login-wrap\&quot;&gt;&lt;div class=\&quot;login-card\&quot;&gt;&quot;);</span>
+<span class="fc" id="L267">        body.append(&quot;&lt;div class=\&quot;login-logo\&quot;&gt;SAM&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L268">        body.append(&quot;&lt;h1&gt;Linux 服务器安全监控与审计平台&lt;/h1&gt;&quot;);</span>
+<span class="fc" id="L269">        body.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;Web 演示版 · 日志防篡改 · 告警闭环 · 审计报表&lt;/p&gt;&quot;);</span>
+<span class="pc bpc" id="L270" title="1 of 4 branches missed.">        if (error != null &amp;&amp; !error.isEmpty()) {</span>
+<span class="fc" id="L271">            body.append(&quot;&lt;div class=\&quot;flash error\&quot;&gt;&quot;).append(esc(error)).append(&quot;&lt;/div&gt;&quot;);</span>
+        }
+<span class="fc" id="L273">        body.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/login\&quot;&gt;&quot;);</span>
+<span class="fc" id="L274">        body.append(&quot;&lt;label&gt;用户名&lt;input name=\&quot;username\&quot; value=\&quot;admin\&quot; autocomplete=\&quot;username\&quot; autofocus&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L275">        body.append(&quot;&lt;label&gt;密码&lt;input name=\&quot;password\&quot; type=\&quot;password\&quot; value=\&quot;Admin@123\&quot; autocomplete=\&quot;current-password\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L276">        body.append(&quot;&lt;button class=\&quot;btn primary block\&quot; type=\&quot;submit\&quot;&gt;登录系统&lt;/button&gt;&quot;);</span>
+<span class="fc" id="L277">        body.append(&quot;&lt;/form&gt;&quot;);</span>
+<span class="fc" id="L278">        body.append(&quot;&lt;div class=\&quot;login-hint\&quot;&gt;&lt;b&gt;演示账号&lt;/b&gt;&lt;br&gt;管理员：&lt;code&gt;admin / Admin@123&lt;/code&gt;&lt;br&gt;审计员：&lt;code&gt;auditor / Audit@123&lt;/code&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L279">        body.append(&quot;&lt;p class=\&quot;muted small\&quot;&gt;登录 → 菜单栏可切换「节点管理 / 日志审计 / 告警中心 / 报表 / 操作日志」。&lt;/p&gt;&quot;);</span>
+<span class="fc" id="L280">        body.append(&quot;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L281">        return &quot;&lt;!DOCTYPE html&gt;&lt;html lang=\&quot;zh-CN\&quot;&gt;&lt;head&gt;&lt;meta charset=\&quot;UTF-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width, initial-scale=1\&quot;&gt;&quot;</span>
+                + &quot;&lt;title&gt;登录 · Linux 安全监控与审计平台&lt;/title&gt;&lt;style&gt;&quot; + CSS + &quot;&lt;/style&gt;&lt;/head&gt;&lt;body class=\&quot;login-body\&quot;&gt;&quot;
+                + body + &quot;&lt;/body&gt;&lt;/html&gt;&quot;;
+    }
+
+    // -------------------- 页面：看板 --------------------
+
+    private String dashboardBody() {
+<span class="fc" id="L289">        int servers = context.getMonitorService().listServers().size();</span>
+<span class="fc" id="L290">        int online = 0;</span>
+<span class="fc bfc" id="L291" title="All 2 branches covered.">        for (ServerNode node : context.getMonitorService().listServers()) {</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">            if (node.isOnline()) {</span>
+<span class="fc" id="L293">                online++;</span>
+            }
+<span class="fc" id="L295">        }</span>
+<span class="fc" id="L296">        int open = context.getAlertService().countOpen();</span>
+<span class="fc" id="L297">        int total = context.getAlertService().countAll();</span>
+<span class="fc" id="L298">        int blocked = context.getBlockService().countActive();</span>
+<span class="fc" id="L299">        int snapshots = context.getLogAuditService().countSnapshots();</span>
+<span class="fc" id="L300">        long ops = context.getOperationLogs().count();</span>
+
+<span class="fc" id="L302">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L303">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;安全运营看板&lt;/h1&gt;&lt;p&gt;全局态势与演示入口：日志防篡改、告警处置、攻击源阻断、审计报表。&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L304">        b.append(&quot;&lt;a class=\&quot;btn ghost\&quot; href=\&quot;/dashboard\&quot;&gt;刷新&lt;/a&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L305">        b.append(&quot;&lt;div class=\&quot;stats\&quot;&gt;&quot;);</span>
+<span class="fc" id="L306">        stat(b, &quot;监控节点&quot;, String.valueOf(servers), &quot;在线 &quot; + online + &quot; / 未在线 &quot; + (servers - online), &quot;blue&quot;);</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">        stat(b, &quot;未闭环告警&quot;, String.valueOf(open), &quot;累计 &quot; + total + &quot; 条&quot;, open &gt; 0 ? &quot;warn&quot; : &quot;ok&quot;);</span>
+<span class="fc" id="L308">        stat(b, &quot;当前阻断 IP&quot;, String.valueOf(blocked), &quot;防火墙规则生效中&quot;, &quot;red&quot;);</span>
+<span class="fc" id="L309">        stat(b, &quot;日志快照&quot;, String.valueOf(snapshots), &quot;哈希链校验&quot;, &quot;violet&quot;);</span>
+<span class="fc" id="L310">        stat(b, &quot;操作审计&quot;, String.valueOf(ops), &quot;关键操作可追溯&quot;, &quot;green&quot;);</span>
+<span class="fc" id="L311">        b.append(&quot;&lt;/div&gt;&quot;);</span>
+
+<span class="fc" id="L313">        b.append(&quot;&lt;div class=\&quot;card guide\&quot;&gt;&lt;h2&gt;演示路径（一步一步验证系统）&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L314">        b.append(&quot;&lt;ol class=\&quot;steps\&quot;&gt;&quot;);</span>
+<span class="fc" id="L315">        b.append(&quot;&lt;li&gt;在 &lt;a href=\&quot;/nodes\&quot;&gt;节点管理&lt;/a&gt; 注册被监控节点：例如 web-01 / 10.0.0.11 和 db-01 / 10.0.0.21。&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L316">        b.append(&quot;&lt;li&gt;在节点管理对 db-01 上报指标：CPU 默认填 93.6%，超过 85% 阈值 → 生成 HIGH 告警。&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L317">        b.append(&quot;&lt;li&gt;在 &lt;a href=\&quot;/logs\&quot;&gt;日志审计&lt;/a&gt; 为 web-01 的 /var/log/secure 建立基线；先直接校验，再勾选「模拟篡改」校验 → 生成 CRITICAL 的 TamperAlert。&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L318">        b.append(&quot;&lt;li&gt;在 &lt;a href=\&quot;/alerts\&quot;&gt;告警中心&lt;/a&gt; 查看告警、确认/解决告警、一键阻断来源 IP。&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L319">        b.append(&quot;&lt;li&gt;在 &lt;a href=\&quot;/reports\&quot;&gt;审计报表&lt;/a&gt; 查看统计、打开 HTML 报表、下载 CSV。&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L320">        b.append(&quot;&lt;/ol&gt;&lt;/div&gt;&quot;);</span>
+
+<span class="fc" id="L322">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;最近告警&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L323">        List&lt;Alert&gt; recent = context.getAlertService().listRecent(5);</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        if (recent.isEmpty()) {</span>
+<span class="fc" id="L325">            b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;暂无告警。完成「上报指标」或「篡改校验」后出现。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L327">            b.append(&quot;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;编号&lt;/th&gt;&lt;th&gt;级别&lt;/th&gt;&lt;th&gt;类型&lt;/th&gt;&lt;th&gt;标题&lt;/th&gt;&lt;th&gt;节点&lt;/th&gt;&lt;th&gt;状态&lt;/th&gt;&lt;th&gt;时间&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">            for (Alert alert : recent) {</span>
+<span class="fc" id="L329">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(alert.getId())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L330">                        .append(badge(alert.getSeverity().getLabel(), severityClass(alert.getSeverity())))</span>
+<span class="fc" id="L331">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(alert.getType().getLabel())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L332">                        .append(esc(alert.getTitle())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(nodeName(alert.getServerId())))</span>
+<span class="fc" id="L333">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(badge(alert.getStatus().getLabel(), statusClass(alert.getStatus())))</span>
+<span class="fc" id="L334">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(TimeUtils.format(alert.getCreatedAt()))).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L335">            }</span>
+<span class="fc" id="L336">            b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&quot;);</span>
+        }
+<span class="fc" id="L338">        b.append(&quot;&lt;p style=\&quot;margin:12px 0 0\&quot;&gt;&lt;a href=\&quot;/alerts\&quot;&gt;进入告警中心 →&lt;/a&gt;&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L339">        return b.toString();</span>
+    }
+
+    private void stat(StringBuilder b, String label, String value, String hint, String color) {
+<span class="fc" id="L343">        b.append(&quot;&lt;div class=\&quot;stat\&quot;&gt;&lt;div class=\&quot;stat-label\&quot;&gt;&quot;).append(esc(label)).append(&quot;&lt;/div&gt;&quot;)</span>
+<span class="fc" id="L344">                .append(&quot;&lt;div class=\&quot;stat-value &quot;).append(color).append(&quot;\&quot;&gt;&quot;).append(esc(value)).append(&quot;&lt;/div&gt;&quot;)</span>
+<span class="fc" id="L345">                .append(&quot;&lt;div class=\&quot;stat-hint\&quot;&gt;&quot;).append(esc(hint)).append(&quot;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L346">    }</span>
+
+    // -------------------- 页面：节点管理 --------------------
+
+    private String nodesBody() {
+<span class="fc" id="L351">        List&lt;ServerNode&gt; nodes = context.getMonitorService().listServers();</span>
+<span class="fc" id="L352">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L353">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;节点管理&lt;/h1&gt;&lt;p&gt;注册服务器节点、上报心跳与资源指标；指标超过规则阈值会自动生成告警。&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">        if (nodes.isEmpty()) {</span>
+<span class="nc" id="L355">            b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;p class=\&quot;muted\&quot;&gt;还没有节点。先在下方注册 web-01 和 db-01。&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L357">            b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;节点列表&lt;/h2&gt;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&quot;)</span>
+<span class="fc" id="L358">                    .append(&quot;&lt;th&gt;编号&lt;/th&gt;&lt;th&gt;主机名&lt;/th&gt;&lt;th&gt;IP&lt;/th&gt;&lt;th&gt;系统&lt;/th&gt;&lt;th&gt;状态&lt;/th&gt;&lt;th&gt;最近心跳&lt;/th&gt;&lt;th&gt;最近指标&lt;/th&gt;&lt;th&gt;Agent&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">            for (ServerNode node : nodes) {</span>
+<span class="fc" id="L360">                List&lt;MonitorMetric&gt; metrics = context.getMonitorService().recentMetrics(node.getId(), 1);</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">                String metricText = metrics.isEmpty() ? &quot;—&quot; : metrics.get(0).getUsageSummary();</span>
+<span class="fc" id="L362">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(node.getId())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(node.getHostname()))</span>
+<span class="fc" id="L363">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(node.getIp())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(node.getOsVersion()))</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(badge(node.getStatus().getLabel(), node.isOnline() ? &quot;ok&quot; : &quot;warn&quot;))</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(node.getLastHeartbeatAt() == null ? &quot;—&quot; : esc(TimeUtils.format(node.getLastHeartbeatAt())))</span>
+<span class="fc" id="L366">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(metricText)).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(node.getAgentVersion())).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L367">            }</span>
+<span class="fc" id="L368">            b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+        }
+
+<span class="fc" id="L371">        b.append(&quot;&lt;div class=\&quot;grid2\&quot;&gt;&quot;);</span>
+<span class="fc" id="L372">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;① 注册节点&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L373">        b.append(&quot;&lt;p class=\&quot;note\&quot;&gt;需要管理员权限（SERVER_MANAGE）。审计员提交会被服务层拒绝，可用来验证 RBAC。&lt;/p&gt;&quot;);</span>
+<span class="fc" id="L374">        b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/nodes/register\&quot; class=\&quot;form-grid\&quot;&gt;&quot;);</span>
+<span class="fc" id="L375">        b.append(&quot;&lt;label&gt;主机名&lt;input name=\&quot;hostname\&quot; value=\&quot;web-01\&quot; required&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L376">        b.append(&quot;&lt;label&gt;IP 地址&lt;input name=\&quot;ip\&quot; value=\&quot;10.0.0.11\&quot; required&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L377">        b.append(&quot;&lt;label&gt;操作系统&lt;input name=\&quot;osVersion\&quot; value=\&quot;CentOS 7.9\&quot; required&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L378">        b.append(&quot;&lt;button class=\&quot;btn primary\&quot; type=\&quot;submit\&quot;&gt;注册节点&lt;/button&gt;&lt;/form&gt;&lt;/div&gt;&quot;);</span>
+
+<span class="fc" id="L380">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;② 上报心跳&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L381">        b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/nodes/heartbeat\&quot; class=\&quot;form-grid\&quot;&gt;&quot;);</span>
+<span class="fc" id="L382">        b.append(&quot;&lt;label&gt;节点&quot;).append(nodeSelect(&quot;serverId&quot;, nodes)).append(&quot;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L383">        b.append(&quot;&lt;label&gt;Agent 版本&lt;input name=\&quot;agentVersion\&quot; value=\&quot;agent-1.2.0\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L384">        b.append(&quot;&lt;button class=\&quot;btn\&quot; type=\&quot;submit\&quot;&gt;发送心跳&lt;/button&gt;&lt;/form&gt;&quot;);</span>
+<span class="fc" id="L385">        b.append(&quot;&lt;h2&gt;③ 上报资源指标&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L386">        b.append(&quot;&lt;p class=\&quot;note\&quot;&gt;CPU 默认 93.6%，超过 85% 阈值会触发 HIGH 告警。&lt;/p&gt;&quot;);</span>
+<span class="fc" id="L387">        b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/nodes/upload\&quot; class=\&quot;form-grid\&quot;&gt;&quot;);</span>
+<span class="fc" id="L388">        b.append(&quot;&lt;label&gt;节点&quot;).append(nodeSelect(&quot;serverId&quot;, nodes)).append(&quot;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L389">        b.append(&quot;&lt;label&gt;CPU %&lt;input name=\&quot;cpu\&quot; type=\&quot;number\&quot; step=\&quot;0.1\&quot; value=\&quot;93.6\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L390">        b.append(&quot;&lt;label&gt;内存 %&lt;input name=\&quot;memory\&quot; type=\&quot;number\&quot; step=\&quot;0.1\&quot; value=\&quot;50\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L391">        b.append(&quot;&lt;label&gt;磁盘 %&lt;input name=\&quot;disk\&quot; type=\&quot;number\&quot; step=\&quot;0.1\&quot; value=\&quot;60\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L392">        b.append(&quot;&lt;label&gt;负载&lt;input name=\&quot;load\&quot; type=\&quot;number\&quot; step=\&quot;0.1\&quot; value=\&quot;1.0\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L393">        b.append(&quot;&lt;label&gt;入流量 Kbps&lt;input name=\&quot;netIn\&quot; type=\&quot;number\&quot; step=\&quot;1\&quot; value=\&quot;100\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L394">        b.append(&quot;&lt;label&gt;出流量 Kbps&lt;input name=\&quot;netOut\&quot; type=\&quot;number\&quot; step=\&quot;1\&quot; value=\&quot;100\&quot;&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L395">        b.append(&quot;&lt;button class=\&quot;btn primary\&quot; type=\&quot;submit\&quot;&gt;上报指标&lt;/button&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L396">        return b.toString();</span>
+    }
+
+    private String nodeSelect(String name, List&lt;ServerNode&gt; nodes) {
+<span class="fc" id="L400">        StringBuilder s = new StringBuilder(&quot;&lt;select name=\&quot;&quot;).append(name).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc" id="L401">        s.append(&quot;&lt;option value=\&quot;\&quot;&gt;请选择节点&lt;/option&gt;&quot;);</span>
+<span class="fc bfc" id="L402" title="All 2 branches covered.">        for (ServerNode node : nodes) {</span>
+<span class="fc" id="L403">            s.append(&quot;&lt;option value=\&quot;&quot;).append(esc(node.getId())).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L404">                    .append(esc(node.getHostname() + &quot; (&quot; + node.getIp() + &quot;)&quot;)).append(&quot;&lt;/option&gt;&quot;);</span>
+<span class="fc" id="L405">        }</span>
+<span class="fc" id="L406">        return s.append(&quot;&lt;/select&gt;&quot;).toString();</span>
+    }
+
+    private void registerServer(HttpExchange exchange, Session session, SysUser user) throws IOException {
+<span class="fc" id="L410">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="fc" id="L411">        ServerNode node = context.getMonitorService().registerServer(user, f.get(&quot;hostname&quot;), f.get(&quot;ip&quot;), f.get(&quot;osVersion&quot;));</span>
+<span class="fc" id="L412">        flash(session, &quot;节点注册成功：&quot; + node.getHostname() + &quot;（&quot; + node.getIp() + &quot;）&quot;, false);</span>
+<span class="fc" id="L413">        redirect(exchange, &quot;/nodes&quot;);</span>
+<span class="fc" id="L414">    }</span>
+
+    private void heartbeat(HttpExchange exchange, Session session) throws IOException {
+<span class="nc" id="L417">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="nc" id="L418">        ServerNode node = context.getMonitorService().heartbeat(f.get(&quot;serverId&quot;), f.get(&quot;agentVersion&quot;));</span>
+<span class="nc" id="L419">        flash(session, &quot;心跳已更新：&quot; + node.getHostname() + &quot;，状态 &quot; + node.getStatus().getLabel(), false);</span>
+<span class="nc" id="L420">        redirect(exchange, &quot;/nodes&quot;);</span>
+<span class="nc" id="L421">    }</span>
+
+    private void uploadMetric(HttpExchange exchange, Session session) throws IOException {
+<span class="fc" id="L424">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="fc" id="L425">        double cpu = number(f.get(&quot;cpu&quot;), &quot;CPU 使用率&quot;);</span>
+<span class="fc" id="L426">        double memory = number(f.get(&quot;memory&quot;), &quot;内存使用率&quot;);</span>
+<span class="fc" id="L427">        double disk = number(f.get(&quot;disk&quot;), &quot;磁盘使用率&quot;);</span>
+<span class="fc" id="L428">        double load = number(f.get(&quot;load&quot;), &quot;系统负载&quot;);</span>
+<span class="fc" id="L429">        double netIn = number(f.get(&quot;netIn&quot;), &quot;入流量&quot;);</span>
+<span class="fc" id="L430">        double netOut = number(f.get(&quot;netOut&quot;), &quot;出流量&quot;);</span>
+<span class="fc" id="L431">        context.getMonitorService().upload(f.get(&quot;serverId&quot;), cpu, memory, disk, load, netIn, netOut);</span>
+<span class="fc" id="L432">        flash(session, &quot;指标已上报：CPU &quot; + cpu + &quot;% / 内存 &quot; + memory + &quot;% / 磁盘 &quot; + disk + &quot;%。请到告警中心查看是否生成告警。&quot;, false);</span>
+<span class="fc" id="L433">        redirect(exchange, &quot;/nodes&quot;);</span>
+<span class="fc" id="L434">    }</span>
+
+    // -------------------- 页面：日志审计 --------------------
+
+    private String logsBody() {
+<span class="fc" id="L439">        List&lt;ServerNode&gt; nodes = context.getMonitorService().listServers();</span>
+<span class="fc" id="L440">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L441">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;日志审计&lt;/h1&gt;&lt;p&gt;建立 SHA-256 基线 → 校验内容 → 模拟篡改 → 生成 TamperAlert。&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (nodes.isEmpty()) {</span>
+<span class="nc" id="L443">            b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;p class=\&quot;muted\&quot;&gt;请先到 &lt;a href=\&quot;/nodes\&quot;&gt;节点管理&lt;/a&gt; 注册节点，再建立日志基线。&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+<span class="nc" id="L444">            return b.toString();</span>
+        }
+<span class="fc" id="L446">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;日志基线与校验&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L447">        b.append(&quot;&lt;p class=\&quot;note\&quot;&gt;同一节点/文件先点「建立基线」，再点「校验内容」。勾选「模拟篡改」会在末尾追加一条恶意登录记录，用于验证篡改检测。&lt;/p&gt;&quot;);</span>
+<span class="fc" id="L448">        b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/logs\&quot;&gt;&quot;);</span>
+<span class="fc" id="L449">        b.append(&quot;&lt;div class=\&quot;form-grid\&quot;&gt;&lt;label&gt;节点&quot;).append(nodeSelect(&quot;serverId&quot;, nodes)).append(&quot;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L450">        b.append(&quot;&lt;label&gt;日志文件路径&lt;input name=\&quot;filePath\&quot; value=\&quot;/var/log/secure\&quot; required&gt;&lt;/label&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L451">        b.append(&quot;&lt;label&gt;日志内容&lt;textarea name=\&quot;content\&quot; rows=\&quot;7\&quot; spellcheck=\&quot;false\&quot;&gt;&quot;).append(esc(DEMO_LOG)).append(&quot;&lt;/textarea&gt;&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L452">        b.append(&quot;&lt;label class=\&quot;check\&quot;&gt;&lt;input type=\&quot;checkbox\&quot; name=\&quot;tamper\&quot; value=\&quot;1\&quot;&gt; 模拟篡改：末尾追加一条 203.0.113.9 的 root 登录记录&lt;/label&gt;&quot;);</span>
+<span class="fc" id="L453">        b.append(&quot;&lt;div class=\&quot;actions\&quot;&gt;&lt;button class=\&quot;btn primary\&quot; type=\&quot;submit\&quot; name=\&quot;action\&quot; value=\&quot;baseline\&quot;&gt;建立基线&lt;/button&gt;&quot;);</span>
+<span class="fc" id="L454">        b.append(&quot;&lt;button class=\&quot;btn danger\&quot; type=\&quot;submit\&quot; name=\&quot;action\&quot; value=\&quot;verify\&quot;&gt;校验内容&lt;/button&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L455">        b.append(&quot;&lt;/form&gt;&lt;/div&gt;&quot;);</span>
+
+<span class="fc" id="L457">        List&lt;LogSnapshot&gt; snapshots = new ArrayList&lt;LogSnapshot&gt;(context.getLogAuditService().allSnapshots());</span>
+<span class="fc" id="L458">        Collections.sort(snapshots, new Comparator&lt;LogSnapshot&gt;() {</span>
+            @Override
+            public int compare(LogSnapshot left, LogSnapshot right) {
+<span class="fc" id="L461">                return right.getCapturedAt().compareTo(left.getCapturedAt());</span>
+            }
+        });
+<span class="fc" id="L464">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;快照与哈希链&lt;/h2&gt;&quot;);</span>
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">        if (snapshots.isEmpty()) {</span>
+<span class="nc" id="L466">            b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;暂无快照。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L468">            b.append(&quot;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;快照编号&lt;/th&gt;&lt;th&gt;节点&lt;/th&gt;&lt;th&gt;文件&lt;/th&gt;&lt;th&gt;类型&lt;/th&gt;&lt;th&gt;内容摘要&lt;/th&gt;&lt;th&gt;链哈希&lt;/th&gt;&lt;th&gt;采集时间&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="fc" id="L469">            int limit = Math.min(snapshots.size(), 30);</span>
+<span class="fc bfc" id="L470" title="All 2 branches covered.">            for (int i = 0; i &lt; limit; i++) {</span>
+<span class="fc" id="L471">                LogSnapshot snap = snapshots.get(i);</span>
+<span class="fc" id="L472">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(snap.getId())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(nodeName(snap.getServerId())))</span>
+<span class="fc" id="L473">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(snap.getFilePath())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc bfc" id="L474" title="All 4 branches covered.">                        .append(badge(snap.isBaseline() ? &quot;基线&quot; : &quot;捕获&quot;, snap.isBaseline() ? &quot;info&quot; : &quot;muted&quot;))</span>
+<span class="fc" id="L475">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&lt;code&gt;&quot;).append(esc(HashUtils.shortHash(snap.getContentHash()))).append(&quot;&lt;/code&gt;&lt;/td&gt;&lt;td&gt;&lt;code&gt;&quot;)</span>
+<span class="fc" id="L476">                        .append(esc(HashUtils.shortHash(snap.getChainHash()))).append(&quot;&lt;/code&gt;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L477">                        .append(esc(TimeUtils.format(snap.getCapturedAt()))).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+            }
+<span class="fc" id="L479">            b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&quot;);</span>
+        }
+<span class="fc" id="L481">        b.append(&quot;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L482">        return b.toString();</span>
+    }
+
+    private void logsPost(HttpExchange exchange, Session session, SysUser user) throws IOException {
+<span class="fc" id="L486">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="fc" id="L487">        String serverId = f.get(&quot;serverId&quot;);</span>
+<span class="fc" id="L488">        String filePath = f.get(&quot;filePath&quot;);</span>
+<span class="fc" id="L489">        String content = f.get(&quot;content&quot;);</span>
+<span class="fc" id="L490">        String action = f.get(&quot;action&quot;);</span>
+<span class="fc bfc" id="L491" title="All 2 branches covered.">        if (&quot;baseline&quot;.equals(action)) {</span>
+<span class="fc" id="L492">            LogSnapshot baseline = context.getLogAuditService().initBaseline(serverId, filePath, content, user);</span>
+<span class="fc" id="L493">            flash(session, &quot;基线已建立：&quot; + baseline.getId() + &quot;，内容摘要 &quot; + HashUtils.shortHash(baseline.getContentHash())</span>
+<span class="fc" id="L494">                    + &quot;，链哈希 &quot; + HashUtils.shortHash(baseline.getChainHash()), false);</span>
+<span class="fc" id="L495">        } else {</span>
+<span class="pc bpc" id="L496" title="1 of 2 branches missed.">            if (f.containsKey(&quot;tamper&quot;)) {</span>
+<span class="fc" id="L497">                content = content + TAMPER_SUFFIX;</span>
+            }
+<span class="fc" id="L499">            AuditVerifyResult result = context.getLogAuditService().verify(serverId, filePath, content);</span>
+<span class="pc bpc" id="L500" title="1 of 2 branches missed.">            if (!result.isConsistent()) {</span>
+<span class="fc" id="L501">                flash(session, result.getMessage() + &quot;；请到告警中心查看并阻断来源 IP。&quot;, true);</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">            } else if (!result.isChainValid()) {</span>
+<span class="nc" id="L503">                flash(session, result.getMessage(), true);</span>
+            } else {
+<span class="nc" id="L505">                flash(session, &quot;校验通过：日志内容与基线一致，哈希链完整。&quot;, false);</span>
+            }
+        }
+<span class="fc" id="L508">        redirect(exchange, &quot;/logs&quot;);</span>
+<span class="fc" id="L509">    }</span>
+
+    // -------------------- 页面：告警中心 --------------------
+
+    private String alertsBody() {
+<span class="fc" id="L514">        List&lt;Alert&gt; alerts = context.getAlertService().listRecent(50);</span>
+<span class="fc" id="L515">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L516">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;告警中心&lt;/h1&gt;&lt;p&gt;确认/解决告警，或按告警来源 IP 一键阻断；所有动作写入操作审计。&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L517">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;当前阻断（&quot;).append(context.getBlockService().countActive()).append(&quot;）&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L518">        List&lt;BlockRecord&gt; blocks = context.getBlockService().activeBlocks();</span>
+<span class="fc bfc" id="L519" title="All 2 branches covered.">        if (blocks.isEmpty()) {</span>
+<span class="fc" id="L520">            b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;当前没有阻断记录。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L522">            b.append(&quot;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;阻断记录&lt;/th&gt;&lt;th&gt;IP&lt;/th&gt;&lt;th&gt;原因&lt;/th&gt;&lt;th&gt;防火墙规则&lt;/th&gt;&lt;th&gt;操作人&lt;/th&gt;&lt;th&gt;到期时间&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="fc bfc" id="L523" title="All 2 branches covered.">            for (BlockRecord block : blocks) {</span>
+<span class="fc" id="L524">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(block.getId())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(block.getIp()))</span>
+<span class="fc" id="L525">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(block.getReason())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(block.getFirewallRuleId()))</span>
+<span class="fc" id="L526">                        .append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(block.getOperatorName())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="pc bpc" id="L527" title="1 of 2 branches missed.">                        .append(block.getExpireAt() == null ? &quot;永久&quot; : esc(TimeUtils.format(block.getExpireAt()))).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L528">            }</span>
+<span class="fc" id="L529">            b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&quot;);</span>
+        }
+<span class="fc" id="L531">        b.append(&quot;&lt;/div&gt;&quot;);</span>
+
+<span class="fc" id="L533">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;告警列表（最近 50 条）&lt;/h2&gt;&quot;);</span>
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        if (alerts.isEmpty()) {</span>
+<span class="nc" id="L535">            b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;暂无告警。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L537">            b.append(&quot;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;编号&lt;/th&gt;&lt;th&gt;级别&lt;/th&gt;&lt;th&gt;类型&lt;/th&gt;&lt;th&gt;告警/详情&lt;/th&gt;&lt;th&gt;节点&lt;/th&gt;&lt;th&gt;来源 IP&lt;/th&gt;&lt;th&gt;状态&lt;/th&gt;&lt;th&gt;时间&lt;/th&gt;&lt;th&gt;操作&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">            for (Alert alert : alerts) {</span>
+<span class="fc" id="L539">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(alert.getId())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L540">                        .append(badge(alert.getSeverity().getLabel(), severityClass(alert.getSeverity()))).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L541">                        .append(esc(alert.getType().getLabel())).append(&quot;&lt;/td&gt;&lt;td&gt;&lt;b&gt;&quot;).append(esc(alert.getTitle()))</span>
+<span class="fc" id="L542">                        .append(&quot;&lt;/b&gt;&lt;details&gt;&lt;summary&gt;详情&lt;/summary&gt;&lt;pre&gt;&quot;).append(esc(alert.getDetail()))</span>
+<span class="fc" id="L543">                        .append(&quot;&lt;/pre&gt;&lt;/details&gt;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(nodeName(alert.getServerId()))).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="pc bpc" id="L544" title="1 of 2 branches missed.">                        .append(esc(alert.getSourceIp() == null ? &quot;—&quot; : alert.getSourceIp())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L545">                        .append(badge(alert.getStatus().getLabel(), statusClass(alert.getStatus()))).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L546">                        .append(esc(TimeUtils.format(alert.getCreatedAt()))).append(&quot;&lt;/td&gt;&lt;td class=\&quot;ops\&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L547" title="1 of 2 branches missed.">                if (alert.getStatus() == AlertStatus.OPEN) {</span>
+<span class="fc" id="L548">                    b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/alerts/ack\&quot;&gt;&lt;input type=\&quot;hidden\&quot; name=\&quot;alertId\&quot; value=\&quot;&quot;)</span>
+<span class="fc" id="L549">                            .append(esc(alert.getId())).append(&quot;\&quot;&gt;&lt;button class=\&quot;btn tiny\&quot; type=\&quot;submit\&quot;&gt;确认&lt;/button&gt;&lt;/form&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L551" title="1 of 2 branches missed.">                if (!alert.getStatus().isFinal()) {</span>
+<span class="fc" id="L552">                    b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/alerts/resolve\&quot; class=\&quot;resolve-form\&quot;&gt;&lt;input type=\&quot;hidden\&quot; name=\&quot;alertId\&quot; value=\&quot;&quot;)</span>
+<span class="fc" id="L553">                            .append(esc(alert.getId())).append(&quot;\&quot;&gt;&lt;input name=\&quot;note\&quot; value=\&quot;已处置\&quot; aria-label=\&quot;处置说明\&quot;&gt;&quot;)</span>
+<span class="fc" id="L554">                            .append(&quot;&lt;button class=\&quot;btn tiny ok\&quot; type=\&quot;submit\&quot;&gt;解决&lt;/button&gt;&lt;/form&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L556" title="2 of 4 branches missed.">                if (alert.getSourceIp() != null &amp;&amp; !alert.getSourceIp().isEmpty()) {</span>
+<span class="fc bfc" id="L557" title="All 2 branches covered.">                    if (context.getBlockService().isBlocked(alert.getSourceIp())) {</span>
+<span class="fc" id="L558">                        b.append(badge(&quot;已阻断&quot;, &quot;ok&quot;));</span>
+                    } else {
+<span class="fc" id="L560">                        b.append(&quot;&lt;form method=\&quot;post\&quot; action=\&quot;/alerts/block\&quot;&gt;&lt;input type=\&quot;hidden\&quot; name=\&quot;alertId\&quot; value=\&quot;&quot;)</span>
+<span class="fc" id="L561">                                .append(esc(alert.getId())).append(&quot;\&quot;&gt;&lt;button class=\&quot;btn tiny danger\&quot; type=\&quot;submit\&quot;&gt;一键阻断&lt;/button&gt;&lt;/form&gt;&quot;);</span>
+                    }
+                }
+<span class="fc" id="L564">                b.append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L565">            }</span>
+<span class="fc" id="L566">            b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&quot;);</span>
+        }
+<span class="fc" id="L568">        b.append(&quot;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L569">        return b.toString();</span>
+    }
+
+    private void ackAlert(HttpExchange exchange, Session session, SysUser user) throws IOException {
+<span class="nc" id="L573">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="nc" id="L574">        Alert alert = context.getAlertService().acknowledge(f.get(&quot;alertId&quot;), user);</span>
+<span class="nc" id="L575">        flash(session, &quot;告警已确认：&quot; + alert.getId(), false);</span>
+<span class="nc" id="L576">        redirect(exchange, &quot;/alerts&quot;);</span>
+<span class="nc" id="L577">    }</span>
+
+    private void resolveAlert(HttpExchange exchange, Session session, SysUser user) throws IOException {
+<span class="nc" id="L580">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="nc" id="L581">        Alert alert = context.getAlertService().resolve(f.get(&quot;alertId&quot;), user, f.get(&quot;note&quot;));</span>
+<span class="nc" id="L582">        flash(session, &quot;告警已解决：&quot; + alert.getId(), false);</span>
+<span class="nc" id="L583">        redirect(exchange, &quot;/alerts&quot;);</span>
+<span class="nc" id="L584">    }</span>
+
+    private void blockAlert(HttpExchange exchange, Session session, SysUser user) throws IOException {
+<span class="fc" id="L587">        Map&lt;String, String&gt; f = form(exchange);</span>
+<span class="fc" id="L588">        BlockRecord block = context.getBlockService().blockAlertSource(f.get(&quot;alertId&quot;), user);</span>
+<span class="fc" id="L589">        flash(session, &quot;已阻断来源 IP：&quot; + block.getIp() + &quot;，防火墙规则 &quot; + block.getFirewallRuleId(), false);</span>
+<span class="fc" id="L590">        redirect(exchange, &quot;/alerts&quot;);</span>
+<span class="fc" id="L591">    }</span>
+
+    // -------------------- 页面：报表 --------------------
+
+    private String reportsBody(int days) {
+<span class="fc" id="L596">        AuditReport report = context.getReportService().generate(days);</span>
+<span class="fc" id="L597">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L598">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;审计报表&lt;/h1&gt;&lt;p&gt;按周期聚合告警、日志快照、阻断与完整性，支持 HTML 预览和 CSV 下载。&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L599">        b.append(&quot;&lt;a class=\&quot;btn ghost\&quot; href=\&quot;/reports?days=&quot;).append(days).append(&quot;\&quot;&gt;刷新&lt;/a&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L600">        b.append(&quot;&lt;div class=\&quot;stats\&quot;&gt;&quot;);</span>
+<span class="fc" id="L601">        stat(b, &quot;告警总数&quot;, String.valueOf(report.getTotalAlerts()), &quot;未闭环 &quot; + report.getOpenAlerts(), &quot;warn&quot;);</span>
+<span class="fc" id="L602">        stat(b, &quot;日志篡改告警&quot;, String.valueOf(report.getTamperAlerts()), &quot;高危及以上 &quot; + report.getCriticalAlerts(), &quot;red&quot;);</span>
+<span class="fc" id="L603">        stat(b, &quot;当前阻断 IP&quot;, String.valueOf(report.getBlockedIps()), &quot;防火墙生效&quot;, &quot;blue&quot;);</span>
+<span class="fc" id="L604">        stat(b, &quot;日志完整性&quot;, String.format(&quot;%.1f%%&quot;, report.getIntegrityRate()), report.getSnapshotCount() + &quot; 条快照 / 断裂 &quot; + report.getChainBroken(), &quot;ok&quot;);</span>
+<span class="fc" id="L605">        b.append(&quot;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L606">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;h2 style=\&quot;margin-top:0\&quot;&gt;报表概览（最近 &quot;).append(days).append(&quot; 天）&lt;/h2&gt;&quot;);</span>
+<span class="fc" id="L607">        b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;周期：&quot;).append(report.getPeriodStart()).append(&quot; ~ &quot;).append(report.getPeriodEnd())</span>
+<span class="fc" id="L608">                .append(&quot; &amp;nbsp;|&amp;nbsp; 报表编号：&quot;).append(esc(report.getId())).append(&quot;&lt;/p&gt;&quot;);</span>
+<span class="fc" id="L609">        b.append(&quot;&lt;table class=\&quot;kv\&quot;&gt;&lt;tr&gt;&lt;th&gt;告警总数&lt;/th&gt;&lt;td&gt;&quot;).append(report.getTotalAlerts()).append(&quot;&lt;/td&gt;&lt;th&gt;未闭环告警&lt;/th&gt;&lt;td&gt;&quot;).append(report.getOpenAlerts()).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L610">        b.append(&quot;&lt;tr&gt;&lt;th&gt;日志篡改&lt;/th&gt;&lt;td&gt;&quot;).append(report.getTamperAlerts()).append(&quot;&lt;/td&gt;&lt;th&gt;高危及以上&lt;/th&gt;&lt;td&gt;&quot;).append(report.getCriticalAlerts()).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L611">        b.append(&quot;&lt;tr&gt;&lt;th&gt;阻断 IP&lt;/th&gt;&lt;td&gt;&quot;).append(report.getBlockedIps()).append(&quot;&lt;/td&gt;&lt;th&gt;平均确认耗时&lt;/th&gt;&lt;td&gt;&quot;)</span>
+<span class="fc" id="L612">                .append(String.format(&quot;%.1f 分钟&quot;, report.getAvgAckMinutes())).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L613">        b.append(&quot;&lt;tr&gt;&lt;th&gt;快照总数&lt;/th&gt;&lt;td&gt;&quot;).append(report.getSnapshotCount()).append(&quot;&lt;/td&gt;&lt;th&gt;哈希链断裂&lt;/th&gt;&lt;td&gt;&quot;).append(report.getChainBroken()).append(&quot;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&quot;);</span>
+<span class="fc" id="L614">        b.append(&quot;&lt;h3&gt;告警级别分布&lt;/h3&gt;&lt;p&gt;&quot;);</span>
+<span class="fc bfc" id="L615" title="All 2 branches covered.">        for (Severity severity : Severity.values()) {</span>
+<span class="fc" id="L616">            Integer count = report.getSeverityCounts().get(severity);</span>
+<span class="pc bpc" id="L617" title="1 of 2 branches missed.">            b.append(badge(severity.getLabel() + &quot; &quot; + (count == null ? 0 : count), severityClass(severity))).append(&quot; &quot;);</span>
+        }
+<span class="fc" id="L619">        b.append(&quot;&lt;/p&gt;&lt;h3&gt;告警最多的节点&lt;/h3&gt;&quot;);</span>
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">        if (report.getTopServers().isEmpty()) {</span>
+<span class="nc" id="L621">            b.append(&quot;&lt;p class=\&quot;muted\&quot;&gt;本期无告警。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L623">            b.append(&quot;&lt;p&gt;&quot;);</span>
+<span class="fc bfc" id="L624" title="All 2 branches covered.">            for (int i = 0; i &lt; report.getTopServers().size(); i++) {</span>
+<span class="pc bpc" id="L625" title="1 of 2 branches missed.">                if (i &gt; 0) {</span>
+<span class="nc" id="L626">                    b.append(&quot;、&quot;);</span>
+                }
+<span class="fc" id="L628">                b.append(esc(report.getTopServers().get(i)));</span>
+            }
+<span class="fc" id="L630">            b.append(&quot;&lt;/p&gt;&quot;);</span>
+        }
+<span class="fc" id="L632">        b.append(&quot;&lt;div class=\&quot;actions\&quot;&gt;&lt;a class=\&quot;btn primary\&quot; href=\&quot;/reports/html?days=&quot;).append(days)</span>
+<span class="fc" id="L633">                .append(&quot;\&quot; target=\&quot;_blank\&quot;&gt;打开 HTML 报表&lt;/a&gt;&quot;);</span>
+<span class="fc" id="L634">        b.append(&quot;&lt;a class=\&quot;btn\&quot; href=\&quot;/reports/csv?days=&quot;).append(days).append(&quot;\&quot;&gt;下载 CSV&lt;/a&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="fc" id="L635">        return b.toString();</span>
+    }
+
+    private void reportHtml(HttpExchange exchange, int days) throws IOException {
+<span class="fc" id="L639">        AuditReport report = context.getReportService().generate(days);</span>
+<span class="fc" id="L640">        sendHtml(exchange, 200, context.getReportService().toHtml(report));</span>
+<span class="fc" id="L641">    }</span>
+
+    private void reportCsv(HttpExchange exchange, int days) throws IOException {
+<span class="fc" id="L644">        AuditReport report = context.getReportService().generate(days);</span>
+<span class="fc" id="L645">        sendDownload(exchange, &quot;text/csv; charset=UTF-8&quot;, context.getReportService().toCsv(report).getBytes(StandardCharsets.UTF_8),</span>
+<span class="fc" id="L646">                &quot;audit-report-&quot; + report.getPeriodStart() + &quot;_&quot; + report.getPeriodEnd() + &quot;.csv&quot;);</span>
+<span class="fc" id="L647">    }</span>
+
+    // -------------------- 页面：操作日志 --------------------
+
+    private String auditBody() {
+<span class="nc" id="L652">        List&lt;OperationLog&gt; logs = context.getOperationLogs().findRecent(100);</span>
+<span class="nc" id="L653">        StringBuilder b = new StringBuilder();</span>
+<span class="nc" id="L654">        b.append(&quot;&lt;div class=\&quot;hero\&quot;&gt;&lt;div&gt;&lt;h1&gt;操作日志&lt;/h1&gt;&lt;p&gt;谁在什么时间对什么对象做了什么；登录、注册、校验、阻断、报表等动作均留痕。&lt;/p&gt;&lt;/div&gt;&quot;);</span>
+<span class="nc" id="L655">        b.append(&quot;&lt;a class=\&quot;btn ghost\&quot; href=\&quot;/audit\&quot;&gt;刷新&lt;/a&gt;&lt;/div&gt;&quot;);</span>
+<span class="nc" id="L656">        b.append(&quot;&lt;div class=\&quot;card\&quot;&gt;&lt;div class=\&quot;table-wrap\&quot;&gt;&lt;table class=\&quot;table\&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;时间&lt;/th&gt;&lt;th&gt;操作人&lt;/th&gt;&lt;th&gt;动作&lt;/th&gt;&lt;th&gt;对象&lt;/th&gt;&lt;th&gt;详情&lt;/th&gt;&lt;th&gt;结果&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&quot;);</span>
+<span class="nc bnc" id="L657" title="All 2 branches missed.">        if (logs.isEmpty()) {</span>
+<span class="nc" id="L658">            b.append(&quot;&lt;tr&gt;&lt;td colspan=\&quot;6\&quot; class=\&quot;muted\&quot;&gt;暂无操作日志。&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+        } else {
+<span class="nc bnc" id="L660" title="All 2 branches missed.">            for (OperationLog log : logs) {</span>
+<span class="nc" id="L661">                b.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(esc(TimeUtils.format(log.getCreatedAt()))).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="nc" id="L662">                        .append(esc(log.getActorName())).append(&quot;&lt;/td&gt;&lt;td&gt;&lt;code&gt;&quot;).append(esc(log.getAction())).append(&quot;&lt;/code&gt;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="nc" id="L663">                        .append(esc(log.getTargetType())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;).append(esc(log.getDetail())).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="nc bnc" id="L664" title="All 2 branches missed.">                        .append(badge(log.getResult(), &quot;SUCCESS&quot;.equals(log.getResult()) ? &quot;ok&quot; : &quot;danger&quot;)).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="nc" id="L665">            }</span>
+        }
+<span class="nc" id="L667">        b.append(&quot;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&lt;/div&gt;&quot;);</span>
+<span class="nc" id="L668">        return b.toString();</span>
+    }
+
+    // -------------------- 页面框架与工具 --------------------
+
+    private String layout(Session session, SysUser user, String title, String active, String content) {
+<span class="fc" id="L674">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L675">        b.append(&quot;&lt;!DOCTYPE html&gt;&lt;html lang=\&quot;zh-CN\&quot;&gt;&lt;head&gt;&lt;meta charset=\&quot;UTF-8\&quot;&gt;&quot;)</span>
+<span class="fc" id="L676">                .append(&quot;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width, initial-scale=1\&quot;&gt;&quot;)</span>
+<span class="fc" id="L677">                .append(&quot;&lt;title&gt;&quot;).append(esc(title)).append(&quot; · Linux 安全监控与审计平台&lt;/title&gt;&lt;style&gt;&quot;)</span>
+<span class="fc" id="L678">                .append(CSS).append(&quot;&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&quot;);</span>
+<span class="fc" id="L679">        b.append(&quot;&lt;header class=\&quot;topbar\&quot;&gt;&lt;div class=\&quot;topbar-inner\&quot;&gt;&lt;a class=\&quot;brand\&quot; href=\&quot;/dashboard\&quot;&gt;&lt;span class=\&quot;brand-mark\&quot;&gt;SAM&lt;/span&gt;&quot;)</span>
+<span class="fc" id="L680">                .append(&quot;&lt;span&gt;Linux 安全监控与审计平台&lt;small&gt;Web 演示版&lt;/small&gt;&lt;/span&gt;&lt;/a&gt;&lt;nav class=\&quot;nav\&quot;&gt;&quot;);</span>
+<span class="fc" id="L681">        nav(b, &quot;dashboard&quot;, &quot;看板&quot;, active);</span>
+<span class="fc" id="L682">        nav(b, &quot;nodes&quot;, &quot;节点管理&quot;, active);</span>
+<span class="fc" id="L683">        nav(b, &quot;logs&quot;, &quot;日志审计&quot;, active);</span>
+<span class="fc" id="L684">        nav(b, &quot;alerts&quot;, &quot;告警中心&quot;, active);</span>
+<span class="fc" id="L685">        nav(b, &quot;reports&quot;, &quot;审计报表&quot;, active);</span>
+<span class="fc" id="L686">        nav(b, &quot;audit&quot;, &quot;操作日志&quot;, active);</span>
+<span class="fc" id="L687">        b.append(&quot;&lt;/nav&gt;&lt;div class=\&quot;userbox\&quot;&gt;&quot;).append(esc(user.getDisplayName())).append(&quot; &lt;span class=\&quot;role\&quot;&gt;&quot;)</span>
+<span class="fc" id="L688">                .append(esc(user.getRoleLabel())).append(&quot;&lt;/span&gt;&lt;a class=\&quot;logout\&quot; href=\&quot;/logout\&quot;&gt;退出&lt;/a&gt;&lt;/div&gt;&lt;/div&gt;&lt;/header&gt;&quot;);</span>
+<span class="fc" id="L689">        b.append(&quot;&lt;main class=\&quot;container\&quot;&gt;&quot;).append(consumeFlash(session)).append(content).append(&quot;&lt;/main&gt;&quot;);</span>
+<span class="fc" id="L690">        b.append(&quot;&lt;footer&gt;Linux 服务器安全监控与审计平台 · 课程设计 Web 演示 · 数据保存在内存，重启后重置&lt;/footer&gt;&lt;/body&gt;&lt;/html&gt;&quot;);</span>
+<span class="fc" id="L691">        return b.toString();</span>
+    }
+
+    private void nav(StringBuilder b, String key, String label, String active) {
+<span class="fc bfc" id="L695" title="All 2 branches covered.">        b.append(&quot;&lt;a href=\&quot;/&quot;).append(key).append(&quot;\&quot; class=\&quot;&quot;).append(key.equals(active) ? &quot;active&quot; : &quot;&quot;).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L696">                .append(label).append(&quot;&lt;/a&gt;&quot;);</span>
+<span class="fc" id="L697">    }</span>
+
+    private String nodeName(String serverId) {
+<span class="pc bpc" id="L700" title="1 of 2 branches missed.">        if (serverId == null) {</span>
+<span class="nc" id="L701">            return &quot;—&quot;;</span>
+        }
+<span class="fc" id="L703">        ServerNode node = context.getServers().findById(serverId).orElse(null);</span>
+<span class="pc bpc" id="L704" title="1 of 2 branches missed.">        return node == null ? serverId : node.getHostname();</span>
+    }
+
+    private String badge(String text, String cls) {
+<span class="fc" id="L708">        return &quot;&lt;span class=\&quot;badge &quot; + cls + &quot;\&quot;&gt;&quot; + esc(text) + &quot;&lt;/span&gt;&quot;;</span>
+    }
+
+    private String severityClass(Severity severity) {
+<span class="fc bfc" id="L712" title="All 2 branches covered.">        if (severity == Severity.CRITICAL) {</span>
+<span class="fc" id="L713">            return &quot;danger&quot;;</span>
+        }
+<span class="fc bfc" id="L715" title="All 2 branches covered.">        if (severity == Severity.HIGH) {</span>
+<span class="fc" id="L716">            return &quot;warn&quot;;</span>
+        }
+<span class="fc bfc" id="L718" title="All 2 branches covered.">        if (severity == Severity.MEDIUM) {</span>
+<span class="fc" id="L719">            return &quot;info&quot;;</span>
+        }
+<span class="fc" id="L721">        return &quot;ok&quot;;</span>
+    }
+
+    private String statusClass(AlertStatus status) {
+<span class="pc bpc" id="L725" title="1 of 2 branches missed.">        if (status == AlertStatus.OPEN) {</span>
+<span class="fc" id="L726">            return &quot;warn&quot;;</span>
+        }
+<span class="nc bnc" id="L728" title="All 2 branches missed.">        if (status == AlertStatus.ACKNOWLEDGED) {</span>
+<span class="nc" id="L729">            return &quot;info&quot;;</span>
+        }
+<span class="nc bnc" id="L731" title="All 2 branches missed.">        if (status == AlertStatus.RESOLVED) {</span>
+<span class="nc" id="L732">            return &quot;ok&quot;;</span>
+        }
+<span class="nc" id="L734">        return &quot;muted&quot;;</span>
+    }
+
+    private double number(String value, String what) {
+        try {
+<span class="fc" id="L739">            return Double.parseDouble(value);</span>
+<span class="nc" id="L740">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L741">            throw new BizException(ErrorCode.PARAM_INVALID, what + &quot;必须是数字&quot;);</span>
+        }
+    }
+
+    private int days(HttpExchange exchange) {
+<span class="fc" id="L746">        Map&lt;String, String&gt; q = query(exchange);</span>
+<span class="fc" id="L747">        String value = q.get(&quot;days&quot;);</span>
+<span class="pc bpc" id="L748" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="fc" id="L749">            return 30;</span>
+        }
+        try {
+<span class="nc" id="L752">            return Math.max(1, Math.min(365, Integer.parseInt(value)));</span>
+<span class="nc" id="L753">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L754">            return 30;</span>
+        }
+    }
+
+    private String clientIp(HttpExchange exchange) {
+<span class="pc bpc" id="L759" title="2 of 4 branches missed.">        if (exchange.getRemoteAddress() == null || exchange.getRemoteAddress().getAddress() == null) {</span>
+<span class="nc" id="L760">            return &quot;unknown&quot;;</span>
+        }
+<span class="fc" id="L762">        return exchange.getRemoteAddress().getAddress().getHostAddress();</span>
+    }
+
+    private void redirect(HttpExchange exchange, String location) throws IOException {
+<span class="fc" id="L766">        exchange.getResponseHeaders().set(&quot;Location&quot;, location);</span>
+<span class="fc" id="L767">        exchange.sendResponseHeaders(302, -1);</span>
+<span class="pc" id="L768">    }</span>
+<span class="nc" id="L769"></span>
+<span class="nc" id="L770">    private void sendHtml(HttpExchange exchange, int status, String html) throws IOException {</span>
+<span class="fc" id="L771">        byte[] bytes = html.getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L772">        exchange.getResponseHeaders().set(&quot;Content-Type&quot;, &quot;text/html; charset=UTF-8&quot;);</span>
+<span class="fc" id="L773">        exchange.sendResponseHeaders(status, bytes.length);</span>
+<span class="fc" id="L774">        OutputStream out = exchange.getResponseBody();</span>
+<span class="fc" id="L775">        out.write(bytes);</span>
+<span class="fc" id="L776">        out.close();</span>
+<span class="fc" id="L777">    }</span>
+
+    private void sendDownload(HttpExchange exchange, String contentType, byte[] bytes, String filename) throws IOException {
+<span class="fc" id="L780">        exchange.getResponseHeaders().set(&quot;Content-Type&quot;, contentType);</span>
+<span class="fc" id="L781">        exchange.getResponseHeaders().set(&quot;Content-Disposition&quot;, &quot;attachment; filename=\&quot;&quot; + filename + &quot;\&quot;&quot;);</span>
+<span class="fc" id="L782">        exchange.sendResponseHeaders(200, bytes.length);</span>
+<span class="fc" id="L783">        OutputStream out = exchange.getResponseBody();</span>
+<span class="fc" id="L784">        out.write(bytes);</span>
+<span class="fc" id="L785">        out.close();</span>
+<span class="fc" id="L786">    }</span>
+
+    private void sendError(HttpExchange exchange, int status, String message) {
+        try {
+<span class="fc" id="L790">            String html = &quot;&lt;!DOCTYPE html&gt;&lt;html lang=\&quot;zh-CN\&quot;&gt;&lt;head&gt;&lt;meta charset=\&quot;UTF-8\&quot;&gt;&lt;title&gt;操作失败&lt;/title&gt;&lt;style&gt;&quot; + CSS</span>
+                    + &quot;&lt;/style&gt;&lt;/head&gt;&lt;body class=\&quot;login-body\&quot;&gt;&lt;div class=\&quot;login-wrap\&quot;&gt;&lt;div class=\&quot;login-card\&quot;&gt;&quot;
+<span class="fc" id="L792">                    + &quot;&lt;h1&gt;操作失败&lt;/h1&gt;&lt;div class=\&quot;flash error\&quot;&gt;&quot; + esc(message) + &quot;&lt;/div&gt;&quot;</span>
+                    + &quot;&lt;div class=\&quot;actions\&quot;&gt;&lt;a class=\&quot;btn primary\&quot; href=\&quot;/dashboard\&quot;&gt;返回看板&lt;/a&gt;&quot;
+                    + &quot;&lt;a class=\&quot;btn\&quot; href=\&quot;javascript:history.back()\&quot;&gt;返回上一页&lt;/a&gt;&lt;/div&gt;&quot;
+                    + &quot;&lt;/div&gt;&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;&quot;;
+<span class="fc" id="L796">            sendHtml(exchange, status, html);</span>
+<span class="nc" id="L797">        } catch (IOException ignored) {</span>
+            // 响应已开始或连接已断开时不再处理
+<span class="fc" id="L799">        }</span>
+<span class="fc" id="L800">    }</span>
+
+    private Map&lt;String, String&gt; form(HttpExchange exchange) throws IOException {
+<span class="fc" id="L803">        byte[] bytes = readAll(exchange.getRequestBody());</span>
+<span class="fc" id="L804">        Map&lt;String, String&gt; result = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L805">        parseUrlEncoded(new String(bytes, StandardCharsets.UTF_8), result);</span>
+<span class="fc" id="L806">        return result;</span>
+    }
+
+    private Map&lt;String, String&gt; query(HttpExchange exchange) {
+<span class="fc" id="L810">        Map&lt;String, String&gt; result = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L811">        String raw = exchange.getRequestURI().getRawQuery();</span>
+<span class="pc bpc" id="L812" title="3 of 4 branches missed.">        if (raw != null &amp;&amp; !raw.isEmpty()) {</span>
+<span class="nc" id="L813">            parseUrlEncoded(raw, result);</span>
+        }
+<span class="fc" id="L815">        return result;</span>
+    }
+
+    private void parseUrlEncoded(String raw, Map&lt;String, String&gt; target) {
+<span class="pc bpc" id="L819" title="2 of 4 branches missed.">        if (raw == null || raw.isEmpty()) {</span>
+<span class="nc" id="L820">            return;</span>
+        }
+<span class="fc" id="L822">        String[] pairs = raw.split(&quot;&amp;&quot;);</span>
+<span class="fc bfc" id="L823" title="All 2 branches covered.">        for (String pair : pairs) {</span>
+<span class="fc" id="L824">            int i = pair.indexOf('=');</span>
+<span class="pc bpc" id="L825" title="1 of 2 branches missed.">            String key = i &lt; 0 ? pair : pair.substring(0, i);</span>
+<span class="pc bpc" id="L826" title="1 of 2 branches missed.">            String value = i &lt; 0 ? &quot;&quot; : pair.substring(i + 1);</span>
+            try {
+<span class="fc" id="L828">                target.put(URLDecoder.decode(key, &quot;UTF-8&quot;), URLDecoder.decode(value, &quot;UTF-8&quot;));</span>
+<span class="nc" id="L829">            } catch (Exception e) {</span>
+<span class="nc" id="L830">                target.put(key, value);</span>
+<span class="fc" id="L831">            }</span>
+        }
+<span class="fc" id="L833">    }</span>
+
+    private byte[] readAll(InputStream in) throws IOException {
+<span class="fc" id="L836">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L837">        byte[] buffer = new byte[4096];</span>
+        int n;
+<span class="fc bfc" id="L839" title="All 2 branches covered.">        while ((n = in.read(buffer)) &gt; 0) {</span>
+<span class="fc" id="L840">            out.write(buffer, 0, n);</span>
+        }
+<span class="fc" id="L842">        return out.toByteArray();</span>
+    }
+
+    private String cookie(HttpExchange exchange, String name) {
+<span class="fc" id="L846">        List&lt;String&gt; headers = exchange.getRequestHeaders().get(&quot;Cookie&quot;);</span>
+<span class="fc bfc" id="L847" title="All 2 branches covered.">        if (headers == null) {</span>
+<span class="fc" id="L848">            return null;</span>
+        }
+<span class="pc bpc" id="L850" title="1 of 2 branches missed.">        for (String header : headers) {</span>
+<span class="fc" id="L851">            String[] parts = header.split(&quot;;&quot;);</span>
+<span class="pc bpc" id="L852" title="1 of 2 branches missed.">            for (String part : parts) {</span>
+<span class="fc" id="L853">                String trimmed = part.trim();</span>
+<span class="pc bpc" id="L854" title="1 of 2 branches missed.">                if (trimmed.startsWith(name + &quot;=&quot;)) {</span>
+<span class="fc" id="L855">                    return trimmed.substring(name.length() + 1);</span>
+                }
+            }
+<span class="nc" id="L858">        }</span>
+<span class="nc" id="L859">        return null;</span>
+    }
+
+    private String esc(String text) {
+<span class="pc bpc" id="L863" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L864">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L866">        return text.replace(&quot;&amp;&quot;, &quot;&amp;amp;&quot;).replace(&quot;&lt;&quot;, &quot;&amp;lt;&quot;).replace(&quot;&gt;&quot;, &quot;&amp;gt;&quot;)</span>
+<span class="fc" id="L867">                .replace(&quot;\&quot;&quot;, &quot;&amp;quot;&quot;).replace(&quot;'&quot;, &quot;&amp;#39;&quot;);</span>
+    }
+
+    private static final String CSS =
+            &quot;*{box-sizing:border-box}&quot;
+            + &quot;body{margin:0;font-family:'Microsoft YaHei','Segoe UI',sans-serif;background:#f4f7fb;color:#17233b;}&quot;
+            + &quot;a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}&quot;
+            + &quot;.topbar{background:#0b1f3a;color:#fff;box-shadow:0 2px 12px rgba(11,31,58,.18)}&quot;
+            + &quot;.topbar-inner{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:28px;padding:0 22px;height:64px}&quot;
+            + &quot;.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:16px;white-space:nowrap;text-decoration:none}&quot;
+            + &quot;.brand-mark{background:#38bdf8;color:#06213d;font-weight:800;border-radius:8px;padding:6px 8px;font-size:12px;letter-spacing:1px}&quot;
+            + &quot;.brand small{display:block;color:#8fb3d9;font-weight:400;font-size:11px;margin-top:2px}&quot;
+            + &quot;.nav{display:flex;gap:2px;flex:1}&quot;
+            + &quot;.nav a{color:#c7d7ec;padding:9px 12px;border-radius:7px;font-size:14px;white-space:nowrap}&quot;
+            + &quot;.nav a:hover{background:#173559;color:#fff;text-decoration:none}&quot;
+            + &quot;.nav a.active{background:#2563eb;color:#fff}&quot;
+            + &quot;.userbox{color:#dbe8f8;font-size:13px;white-space:nowrap}.role{background:#173559;border-radius:10px;padding:3px 7px;font-size:11px;color:#9dd4ff}&quot;
+            + &quot;.logout{margin-left:12px;color:#f9c5c5}&quot;
+            + &quot;.container{max-width:1240px;margin:0 auto;padding:26px 22px 48px}&quot;
+            + &quot;.hero{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:4px 0 18px}&quot;
+            + &quot;.hero h1{margin:0 0 6px;font-size:26px;letter-spacing:.5px}.hero p{margin:0;color:#64748b;font-size:14px}&quot;
+            + &quot;.card{background:#fff;border:1px solid #dfe7f2;border-radius:12px;padding:20px 22px;margin:0 0 18px;box-shadow:0 4px 16px rgba(22,45,85,.04)}&quot;
+            + &quot;.card h2{font-size:17px;margin:0 0 12px}.card h3{font-size:14px;margin:18px 0 8px;color:#2f5d9e}&quot;
+            + &quot;.guide{background:linear-gradient(135deg,#f7fbff,#eef6ff);border-color:#cfe3fb}&quot;
+            + &quot;.steps{margin:0;padding-left:22px;color:#334155;line-height:1.95;font-size:14px}&quot;
+            + &quot;.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:18px}&quot;
+            + &quot;.stat{background:#fff;border:1px solid #dfe7f2;border-radius:12px;padding:16px 18px;box-shadow:0 4px 16px rgba(22,45,85,.04)}&quot;
+            + &quot;.stat-label{color:#64748b;font-size:12px}.stat-value{font-size:30px;font-weight:800;margin:4px 0 2px}.stat-hint{color:#8a9bb3;font-size:11px}&quot;
+            + &quot;.stat-value.blue{color:#2563eb}.stat-value.warn{color:#d97706}.stat-value.red{color:#dc2626}.stat-value.ok{color:#16a34a}.stat-value.violet{color:#7c3aed}.stat-value.green{color:#059669}&quot;
+            + &quot;.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}&quot;
+            + &quot;.table{font-size:13px}.table th,.table td{border-bottom:1px solid #e7eef8;padding:10px 9px;text-align:left;vertical-align:top}&quot;
+            + &quot;.table th{background:#eef4fb;color:#2b4568;font-weight:700;white-space:nowrap}.table tr:hover td{background:#fafcff}&quot;
+            + &quot;.kv{font-size:13px;margin:8px 0}.kv th{text-align:left;color:#64748b;font-weight:500;padding:8px 14px 8px 0;width:100px;white-space:nowrap}&quot;
+            + &quot;.kv td{padding:8px 22px 8px 0;font-weight:700}&quot;
+            + &quot;.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap}&quot;
+            + &quot;.badge.danger{background:#fee2e2;color:#b91c1c}.badge.warn{background:#fef3c7;color:#b45309}.badge.info{background:#dbeafe;color:#1d4ed8}&quot;
+            + &quot;.badge.ok{background:#dcfce7;color:#15803d}.badge.muted{background:#e8eef6;color:#607089}&quot;
+            + &quot;.btn{display:inline-block;border:1px solid #cbd8e8;background:#fff;color:#223b5c;padding:8px 14px;border-radius:8px;font-size:13px;cursor:pointer;font-family:inherit}&quot;
+            + &quot;.btn:hover{background:#f1f6fd;text-decoration:none}.btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}.btn.primary:hover{background:#1d4ed8}&quot;
+            + &quot;.btn.danger{background:#dc2626;border-color:#dc2626;color:#fff}.btn.danger:hover{background:#b91c1c}&quot;
+            + &quot;.btn.ok{background:#16a34a;border-color:#16a34a;color:#fff}.btn.ghost{background:transparent}.btn.tiny{padding:4px 8px;font-size:12px;margin:2px 0}&quot;
+            + &quot;.btn.block{width:100%;padding:11px;font-size:15px;margin-top:6px}&quot;
+            + &quot;.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:end}&quot;
+            + &quot;.form-grid label{display:flex;flex-direction:column;gap:5px;color:#40536c;font-size:12px;font-weight:600}&quot;
+            + &quot;input,select,textarea{border:1px solid #cbd8e8;border-radius:8px;padding:9px 10px;font-family:inherit;font-size:13px;color:#17233b;background:#fff;width:100%}&quot;
+            + &quot;textarea{font-family:Consolas,'Microsoft YaHei',monospace;line-height:1.55;resize:vertical}&quot;
+            + &quot;.form-grid button{height:38px;align-self:end}.check{display:flex!important;flex-direction:row!important;align-items:center;gap:8px!important;margin:12px 0;font-weight:500!important;color:#5b3b12!important}&quot;
+            + &quot;.check input{width:auto}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}&quot;
+            + &quot;.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid2 .card{margin:0}&quot;
+            + &quot;.note{color:#7a8aa2;font-size:12px;margin:0 0 12px;line-height:1.65}.muted{color:#7a8aa2}.small{font-size:12px}&quot;
+            + &quot;.flash{border-radius:9px;padding:11px 14px;margin:0 0 16px;font-size:13px;border:1px solid}&quot;
+            + &quot;.flash.ok{background:#effcf4;border-color:#b8eccb;color:#166534}.flash.error{background:#fff1f2;border-color:#fecdd3;color:#9f1239}&quot;
+            + &quot;.ops form{display:inline-flex;margin:2px 2px 2px 0;vertical-align:top}.resolve-form input{width:100px;padding:4px 7px;font-size:12px;margin-right:3px}&quot;
+            + &quot;details{display:inline}summary{cursor:pointer;color:#64748b;font-size:12px;margin-left:4px}details pre{white-space:pre-wrap;font-size:12px;color:#40536c;margin:8px 0 0;max-width:520px}&quot;
+            + &quot;.login-body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 20% 20%,#163d6e,#07162c 65%);padding:24px}&quot;
+            + &quot;.login-wrap{width:100%;max-width:520px}.login-card{background:#fff;border-radius:16px;padding:30px 32px;box-shadow:0 24px 70px rgba(0,0,0,.35)}&quot;
+            + &quot;.login-logo{display:inline-block;background:#0b1f3a;color:#38bdf8;font-weight:800;letter-spacing:2px;border-radius:9px;padding:8px 11px;font-size:14px;margin-bottom:14px}&quot;
+            + &quot;.login-card h1{font-size:23px;margin:0 0 8px}.login-card .muted{margin-top:0}.login-card label{display:block;margin:14px 0;color:#40536c;font-size:13px;font-weight:600}&quot;
+            + &quot;.login-card input{margin-top:6px;padding:11px 12px;font-size:14px}.login-hint{background:#f4f8fd;border:1px solid #dbe7f6;border-radius:9px;padding:12px 14px;margin:16px 0 10px;color:#40536c;font-size:12px;line-height:1.85}&quot;
+            + &quot;.login-hint code{background:#e8f1fc;padding:2px 5px;border-radius:4px;color:#1d4ed8}&quot;
+            + &quot;footer{text-align:center;color:#96a5ba;font-size:12px;padding:0 20px 26px}&quot;
+            + &quot;@media(max-width:1000px){.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.topbar-inner{height:auto;flex-wrap:wrap;padding:12px 18px;gap:10px}.nav{order:3;width:100%;overflow-x:auto}.userbox{order:2}}&quot;
+            + &quot;@media(max-width:620px){.stats{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.container{padding:18px 14px 34px}.hero{flex-direction:column}}&quot;;
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

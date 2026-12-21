@@ -7,16 +7,20 @@ JaCoCo Coverage Report,com.jnu.sam.common,Checks,20,117,5,19,5,22,4,17,1,8
 JaCoCo Coverage Report,com.jnu.sam.common,Json,66,119,6,10,17,30,9,11,3,7
 JaCoCo Coverage Report,com.jnu.sam.common,ErrorCode,12,78,0,0,3,13,3,2,3,2
 JaCoCo Coverage Report,com.jnu.sam.common,BizException,12,10,0,0,3,4,2,2,2,2
+JaCoCo Coverage Report,com.jnu.sam.app,WebServer.SessionData,6,0,0,0,3,0,1,0,1,0
 JaCoCo Coverage Report,com.jnu.sam.app,DemoScenario,487,0,16,0,100,0,13,0,5,0
-JaCoCo Coverage Report,com.jnu.sam.app,ApplicationContext,27,256,0,0,9,42,9,11,9,11
+JaCoCo Coverage Report,com.jnu.sam.app,ApplicationContext,12,271,0,0,4,47,4,16,4,16
 JaCoCo Coverage Report,com.jnu.sam.app,Main,8,0,0,0,3,0,1,0,1,0
+JaCoCo Coverage Report,com.jnu.sam.app,WebServer,463,2538,61,129,101,449,58,89,7,45
+JaCoCo Coverage Report,com.jnu.sam.app,WebServer.Session,0,6,0,0,0,3,0,1,0,1
+JaCoCo Coverage Report,com.jnu.sam.app,WebServer.new Comparator() {...},0,12,0,0,0,2,0,2,0,2
 JaCoCo Coverage Report,com.jnu.sam.repository,UserRepository,2,34,1,5,1,9,1,5,0,3
 JaCoCo Coverage Report,com.jnu.sam.repository,MetricRepository.new Comparator() {...},0,9,0,0,0,2,0,2,0,2
 JaCoCo Coverage Report,com.jnu.sam.repository,BlockRecordRepository,0,64,1,9,0,16,1,8,0,4
 JaCoCo Coverage Report,com.jnu.sam.repository,OperationLogRepository.new Comparator() {...},6,3,0,0,1,1,1,1,1,1
 JaCoCo Coverage Report,com.jnu.sam.repository,MetricRepository,25,56,3,3,3,14,3,7,1,6
 JaCoCo Coverage Report,com.jnu.sam.repository,AbstractInMemoryRepository,12,81,4,8,4,18,5,9,1,7
-JaCoCo Coverage Report,com.jnu.sam.repository,LogSnapshotRepository.new Comparator() {...},0,19,0,2,0,3,0,3,0,2
+JaCoCo Coverage Report,com.jnu.sam.repository,LogSnapshotRepository.new Comparator() {...},2,17,1,1,0,3,1,2,0,2
 JaCoCo Coverage Report,com.jnu.sam.repository,AlertRepository,45,78,10,8,4,18,12,10,5,8
 JaCoCo Coverage Report,com.jnu.sam.repository,AlertRepository.new Comparator() {...},0,9,0,0,0,2,0,2,0,2
 JaCoCo Coverage Report,com.jnu.sam.repository,ServerNodeRepository,30,47,8,6,9,9,6,7,1,5
@@ -25,19 +29,19 @@ JaCoCo Coverage Report,com.jnu.sam.repository,LogSnapshotRepository,9,122,5,11,1
 JaCoCo Coverage Report,com.jnu.sam.repository,AlertRuleRepository,13,24,3,3,1,4,4,5,2,4
 JaCoCo Coverage Report,com.jnu.sam.domain,TamperAlert,0,71,0,0,0,13,0,6,0,6
 JaCoCo Coverage Report,com.jnu.sam.domain,AlertType,3,78,0,6,1,13,1,7,1,4
-JaCoCo Coverage Report,com.jnu.sam.domain,BlockRecord,12,139,0,10,4,35,4,18,4,13
+JaCoCo Coverage Report,com.jnu.sam.domain,BlockRecord,6,145,0,10,2,37,2,20,2,15
 JaCoCo Coverage Report,com.jnu.sam.domain,LogSnapshot,11,182,2,4,1,38,3,19,1,18
 JaCoCo Coverage Report,com.jnu.sam.domain,Alert,12,228,1,7,2,61,3,23,2,20
-JaCoCo Coverage Report,com.jnu.sam.domain,AuditVerifyResult,13,87,1,1,4,22,5,9,4,9
+JaCoCo Coverage Report,com.jnu.sam.domain,AuditVerifyResult,10,90,1,1,3,23,4,10,3,10
 JaCoCo Coverage Report,com.jnu.sam.domain,AlertStatus,0,62,1,7,0,11,1,8,0,5
 JaCoCo Coverage Report,com.jnu.sam.domain,AuditReport,0,231,0,2,0,46,0,19,0,18
 JaCoCo Coverage Report,com.jnu.sam.domain,Permission,0,77,0,0,0,14,0,3,0,3
 JaCoCo Coverage Report,com.jnu.sam.domain,Severity,31,60,5,3,5,11,5,5,2,4
-JaCoCo Coverage Report,com.jnu.sam.domain,ServerStatus,3,32,0,0,1,7,1,2,1,2
+JaCoCo Coverage Report,com.jnu.sam.domain,ServerStatus,0,35,0,0,0,8,0,3,0,3
 JaCoCo Coverage Report,com.jnu.sam.domain,Role,33,69,7,3,7,9,6,5,2,4
 JaCoCo Coverage Report,com.jnu.sam.domain,AlertRule,0,135,0,4,0,30,0,16,0,14
 JaCoCo Coverage Report,com.jnu.sam.domain,OperationLog,29,91,0,0,8,21,8,7,8,7
-JaCoCo Coverage Report,com.jnu.sam.domain,ServerNode,9,137,1,9,3,36,4,19,3,15
+JaCoCo Coverage Report,com.jnu.sam.domain,ServerNode,6,140,1,9,2,37,3,20,2,16
 JaCoCo Coverage Report,com.jnu.sam.domain,SysUser,11,172,1,15,1,42,2,23,1,16
 JaCoCo Coverage Report,com.jnu.sam.domain,MonitorMetric,9,134,1,3,3,28,4,12,3,11
 JaCoCo Coverage Report,com.jnu.sam.service.notify,ConsoleNotifier,0,39,0,2,0,12,0,4,0,3
@@ -46,14 +50,14 @@ JaCoCo Coverage Report,com.jnu.sam.service.notify,CompositeNotifier,10,184,3,25,
 JaCoCo Coverage Report,com.jnu.sam.service.notify,DingTalkNotifier,129,59,13,5,33,17,10,6,2,5
 JaCoCo Coverage Report,com.jnu.sam.service.notify,CompositeNotifier.RetryEntry,0,6,0,0,0,3,0,1,0,1
 JaCoCo Coverage Report,com.jnu.sam.service.notify,EmailNotifier,1,48,1,5,0,12,1,6,0,4
-JaCoCo Coverage Report,com.jnu.sam.service,LogAuditService,13,346,6,16,3,65,7,17,1,12
-JaCoCo Coverage Report,com.jnu.sam.service,MonitorService,11,379,5,19,2,74,6,20,1,13
+JaCoCo Coverage Report,com.jnu.sam.service,LogAuditService,9,350,6,16,2,66,6,18,0,13
+JaCoCo Coverage Report,com.jnu.sam.service,MonitorService,4,386,5,19,1,75,5,21,0,14
 JaCoCo Coverage Report,com.jnu.sam.service,ReportService,18,918,13,53,1,163,13,31,0,11
 JaCoCo Coverage Report,com.jnu.sam.service,AlertService.new Comparator() {...},18,3,2,0,4,1,2,1,1,1
 JaCoCo Coverage Report,com.jnu.sam.service,ReportService.new Comparator() {...},8,6,0,0,1,1,1,1,1,1
-JaCoCo Coverage Report,com.jnu.sam.service,BlockService,12,177,2,6,3,36,3,11,1,9
+JaCoCo Coverage Report,com.jnu.sam.service,BlockService,8,181,2,6,2,37,2,12,0,10
 JaCoCo Coverage Report,com.jnu.sam.service,ReportService.new Comparator() {...},0,19,0,2,0,3,0,3,0,2
-JaCoCo Coverage Report,com.jnu.sam.service,AlertService,104,137,4,8,22,34,12,11,9,8
+JaCoCo Coverage Report,com.jnu.sam.service,AlertService,94,147,4,8,20,36,10,13,7,10
 JaCoCo Coverage Report,com.jnu.sam.service,AuthService,0,213,0,14,0,44,0,14,0,7
 JaCoCo Coverage Report,com.jnu.sam.service,AuthService.new Comparator() {...},0,12,0,0,0,2,0,2,0,2
 JaCoCo Coverage Report,com.jnu.sam.service,DashboardService,1,241,2,12,1,45,2,7,0,2

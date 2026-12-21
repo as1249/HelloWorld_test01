@@ -22,7 +22,7 @@ public class LogSnapshotRepository extends AbstractInMemoryRepository&lt;LogSnap
                 public int compare(LogSnapshot left, LogSnapshot right) {
 <span class="fc" id="L23">                    int byTime = left.getCapturedAt().compareTo(right.getCapturedAt());</span>
                     // 同一毫秒内连续采集时，按主键（递增序号）保持创建顺序
-<span class="fc bfc" id="L25" title="All 2 branches covered.">                    return byTime != 0 ? byTime : left.getId().compareTo(right.getId());</span>
+<span class="pc bpc" id="L25" title="1 of 2 branches missed.">                    return byTime != 0 ? byTime : left.getId().compareTo(right.getId());</span>
                 }
             };
 

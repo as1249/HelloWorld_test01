@@ -1,4 +1,27 @@
-﻿[防火墙] 执行：iptables -I INPUT -s 203.0.113.9 -j DROP  (规则 IPT-0001)
+﻿
+---------------- 告警通知 ----------------
+[高] CPU 使用率超限：节点 web-01 指标超限（来源 10.0.0.11）
+服务器 web-01 (10.0.0.11) 触发规则「CPU 使用率告警」：当前值 93.6%，阈值 85.0%
+告警编号：ALT-20261221-0001
+服务器：SRV-20261221-0001
+来源 IP：10.0.0.11
+发送时间：2026-12-21 14:15:21
+------------------------------------------
+[钉钉] 模拟推送：CPU 使用率超限：节点 web-01 指标超限（来源 10.0.0.11） -> {"msgtype":"text","text":{"content":"CPU 使用率超限：节点 web-01 指标超限（来源 10.0.0.11）\n服务器 web-01 (10.0.0.11) 触发规则「CPU 使用率告警」：当前值 93.6%，阈值 85.0%\n告警编号：ALT-20261221-0001\n服务器：SRV-20261221-0001\n来源 IP：10.0.0.11"}}
+[邮件] 收件人 [sec-audit@example.com]，主题：[高] CPU 使用率超限：节点 web-01 指标超限（来源 10.0.0.11）（模拟发送）
+[防火墙] 执行：iptables -I INPUT -s 10.0.0.11 -j DROP  (规则 IPT-0001)
+
+---------------- 告警通知 ----------------
+[严重] 日志篡改：检测到日志文件被篡改（来源 10.0.0.11）
+文件 /var/log/secure 的内容摘要与基线不一致。期望 SHA-256：815750a4587b9b61012eae24e7b6f85c553dca21a240dadfa7904ec739860e9b；实际 SHA-256：e35df3d882bd1d268d6fdf3969a5fe05fc656562b413222a0924adad310d8194。可能存在越权修改或日志注入行为，请立即核查。
+告警编号：ALT-20261221-0002
+服务器：SRV-20261221-0001
+来源 IP：10.0.0.11
+发送时间：2026-12-21 14:15:21
+------------------------------------------
+[钉钉] 模拟推送：日志篡改：检测到日志文件被篡改（来源 10.0.0.11） -> {"msgtype":"text","text":{"content":"日志篡改：检测到日志文件被篡改（来源 10.0.0.11）\n文件 /var/log/secure 的内容摘要与基线不一致。期望 SHA-256：815750a4587b9b61012eae24e7b6f85c553dca21a240dadfa7904ec739860e9b；实际 SHA-256：e35df3d882bd1d268d6fdf3969a5fe05fc656562b413222a0924adad310d8194。可能存在越权修改或日志注入行为，请立即核查。\n告警编号：ALT-20261221-0002\n服务器：SRV-20261221-0001\n来源 IP：10.0.0.11"}}
+[邮件] 收件人 [sec-audit@example.com]，主题：[严重] 日志篡改：检测到日志文件被篡改（来源 10.0.0.11）（模拟发送）
+[防火墙] 执行：iptables -I INPUT -s 203.0.113.9 -j DROP  (规则 IPT-0001)
 [防火墙] 执行：iptables -D INPUT -s 203.0.113.9 -j DROP  (规则 IPT-0001)
 [防火墙] 执行：iptables -I INPUT -s 10.0.0.1 -j DROP  (规则 IPT-0001)
 [邮件] 收件人 [a@example.com, b@example.com]，主题：[高] 标题（模拟发送）
@@ -7,7 +30,7 @@
 ---------------- 告警通知 ----------------
 [高] 标题
 内容
-发送时间：2026-12-21 11:36:00
+发送时间：2026-12-21 14:15:21
 ------------------------------------------
 [防火墙] 执行：iptables -I INPUT -s 203.0.113.14 -j DROP  (规则 IPT-0001)
 [防火墙] 执行：iptables -I INPUT -s 203.0.113.9 -j DROP  (规则 IPT-0001)
@@ -17,17 +40,17 @@
 [防火墙] 执行：iptables -I INPUT -s 203.0.113.11 -j DROP  (规则 IPT-0001)
 [防火墙] 执行：iptables -I INPUT -s 203.0.113.9 -j DROP  (规则 IPT-0001)
 
-Test run finished after 1909 ms
-[        24 containers found      ]
+Test run finished after 2344 ms
+[        25 containers found      ]
 [         0 containers skipped    ]
-[        24 containers started    ]
+[        25 containers started    ]
 [         0 containers aborted    ]
-[        24 containers successful ]
+[        25 containers successful ]
 [         0 containers failed     ]
-[       112 tests found           ]
+[       114 tests found           ]
 [         0 tests skipped         ]
-[       112 tests started         ]
+[       114 tests started         ]
 [         0 tests aborted         ]
-[       112 tests successful      ]
+[       114 tests successful      ]
 [         0 tests failed          ]
 
