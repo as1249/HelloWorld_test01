@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationMessage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service.notify</a> &gt; <span class="el_source">NotificationMessage.java</span></div><h1>NotificationMessage.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service.notify;
+
+import com.jnu.sam.common.Ids;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.Severity;
+
+import java.time.Instant;
+
+/**
+ * 通知消息体。
+ *
+ * &lt;p&gt;与告警实体解耦：通知渠道只依赖消息内容，不感知领域模型，
+ * 便于未来把通知能力复用到「报表生成完成」等场景。&lt;/p&gt;
+ */
+public class NotificationMessage {
+
+    private final String id;
+    private final String title;
+    private final String content;
+    private final Severity severity;
+    private final String alertId;
+    private final Instant createdAt;
+
+    private NotificationMessage(String id, String title, String content,
+<span class="fc" id="L25">                                Severity severity, String alertId) {</span>
+<span class="fc" id="L26">        this.id = id;</span>
+<span class="fc" id="L27">        this.title = title;</span>
+<span class="fc" id="L28">        this.content = content;</span>
+<span class="fc" id="L29">        this.severity = severity;</span>
+<span class="fc" id="L30">        this.alertId = alertId;</span>
+<span class="fc" id="L31">        this.createdAt = Instant.now();</span>
+<span class="fc" id="L32">    }</span>
+
+    public static NotificationMessage from(Alert alert) {
+<span class="fc" id="L35">        StringBuilder content = new StringBuilder();</span>
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">        content.append(alert.getDetail() == null ? alert.getTitle() : alert.getDetail());</span>
+<span class="fc" id="L37">        content.append(&quot;\n告警编号：&quot;).append(alert.getId());</span>
+<span class="fc" id="L38">        content.append(&quot;\n服务器：&quot;).append(alert.getServerId());</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        if (alert.getSourceIp() != null) {</span>
+<span class="fc" id="L40">            content.append(&quot;\n来源 IP：&quot;).append(alert.getSourceIp());</span>
+        }
+<span class="fc" id="L42">        StringBuilder title = new StringBuilder();</span>
+<span class="fc" id="L43">        title.append(alert.getType().getLabel()).append(&quot;：&quot;).append(alert.getTitle());</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        if (alert.getSourceIp() != null) {</span>
+<span class="fc" id="L45">            title.append(&quot;（来源 &quot;).append(alert.getSourceIp()).append(&quot;）&quot;);</span>
+        }
+<span class="fc" id="L47">        return new NotificationMessage(Ids.next(&quot;MSG&quot;), title.toString(), content.toString(),</span>
+<span class="fc" id="L48">                alert.getSeverity(), alert.getId());</span>
+    }
+
+    public static NotificationMessage of(String title, String content, Severity severity) {
+<span class="fc" id="L52">        return new NotificationMessage(Ids.next(&quot;MSG&quot;), title, content, severity, null);</span>
+    }
+
+<span class="fc" id="L55">    public String getId() { return id; }</span>
+<span class="fc" id="L56">    public String getTitle() { return title; }</span>
+
+<span class="fc" id="L58">    public String getContent() { return content; }</span>
+<span class="fc" id="L59">    public Severity getSeverity() { return severity; }</span>
+
+<span class="fc" id="L61">    public String getAlertId() { return alertId; }</span>
+<span class="fc" id="L62">    public Instant getCreatedAt() { return createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

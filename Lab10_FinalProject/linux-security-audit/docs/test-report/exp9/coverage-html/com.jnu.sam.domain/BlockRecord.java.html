@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BlockRecord.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">BlockRecord.java</span></div><h1>BlockRecord.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.common.Ids;
+
+import java.time.Instant;
+
+/**
+ * 攻击源 IP 阻断记录。
+ *
+ * &lt;p&gt;记录防火墙规则 ID、操作人、关联告警与到期时间，便于审计追溯与自动解封。
+ * 阻断动作本身由 {@code FirewallGateway} 执行，本对象只负责持久化审计信息。&lt;/p&gt;
+ */
+public class BlockRecord {
+
+    private final String id;
+    private final String ip;
+    private final String reason;
+    private final String operatorId;
+    private final String operatorName;
+    private final String alertId;
+    private final String firewallRuleId;
+    private final Instant createdAt;
+    private final Instant expireAt;
+    private boolean active;
+    private Instant releasedAt;
+    private String releasedBy;
+
+    private BlockRecord(String id, String ip, String reason, String operatorId, String operatorName,
+<span class="fc" id="L32">                        String alertId, String firewallRuleId, Instant createdAt, Instant expireAt) {</span>
+<span class="fc" id="L33">        this.id = id;</span>
+<span class="fc" id="L34">        this.ip = ip;</span>
+<span class="fc" id="L35">        this.reason = reason;</span>
+<span class="fc" id="L36">        this.operatorId = operatorId;</span>
+<span class="fc" id="L37">        this.operatorName = operatorName;</span>
+<span class="fc" id="L38">        this.alertId = alertId;</span>
+<span class="fc" id="L39">        this.firewallRuleId = firewallRuleId;</span>
+<span class="fc" id="L40">        this.createdAt = createdAt;</span>
+<span class="fc" id="L41">        this.expireAt = expireAt;</span>
+<span class="fc" id="L42">        this.active = true;</span>
+<span class="fc" id="L43">    }</span>
+
+    public static BlockRecord create(String ip, String reason, SysUser operator, String alertId,
+                                     String firewallRuleId, long durationSeconds) {
+<span class="fc" id="L47">        String address = Checks.requireIpv4(ip);</span>
+<span class="fc" id="L48">        SysUser user = Checks.requireNotNull(operator, &quot;操作人&quot;);</span>
+<span class="fc" id="L49">        String ruleId = Checks.requireText(firewallRuleId, &quot;防火墙规则 ID&quot;);</span>
+<span class="fc" id="L50">        Instant now = Instant.now();</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        Instant expire = durationSeconds &gt; 0 ? now.plusSeconds(durationSeconds) : null;</span>
+<span class="fc" id="L52">        return new BlockRecord(Ids.next(&quot;BLK&quot;), address,</span>
+<span class="fc" id="L53">                Checks.requireText(reason, &quot;阻断原因&quot;), user.getId(), user.getDisplayName(),</span>
+                alertId, ruleId, now, expire);
+    }
+
+    public boolean isActiveAt(Instant now) {
+<span class="fc bfc" id="L58" title="All 6 branches covered.">        return active &amp;&amp; (expireAt == null || now.isBefore(expireAt));</span>
+    }
+
+<span class="fc" id="L61">    public boolean isActive() { return isActiveAt(Instant.now()); }</span>
+
+    public void release(String operatorName) {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (!active) {</span>
+<span class="fc" id="L65">            throw new BizException(ErrorCode.ILLEGAL_STATE, &quot;该阻断记录已解封&quot;);</span>
+        }
+<span class="fc" id="L67">        this.active = false;</span>
+<span class="fc" id="L68">        this.releasedAt = Instant.now();</span>
+<span class="fc" id="L69">        this.releasedBy = Checks.requireText(operatorName, &quot;解封操作人&quot;);</span>
+<span class="fc" id="L70">    }</span>
+
+<span class="fc" id="L72">    public String getId() { return id; }</span>
+<span class="fc" id="L73">    public String getIp() { return ip; }</span>
+
+<span class="nc" id="L75">    public String getReason() { return reason; }</span>
+<span class="nc" id="L76">    public String getOperatorId() { return operatorId; }</span>
+
+<span class="nc" id="L78">    public String getOperatorName() { return operatorName; }</span>
+<span class="fc" id="L79">    public String getAlertId() { return alertId; }</span>
+
+<span class="fc" id="L81">    public String getFirewallRuleId() { return firewallRuleId; }</span>
+<span class="fc" id="L82">    public Instant getCreatedAt() { return createdAt; }</span>
+
+<span class="fc" id="L84">    public Instant getExpireAt() { return expireAt; }</span>
+<span class="fc" id="L85">    public boolean isActiveFlag() { return active; }</span>
+
+<span class="fc" id="L87">    public Instant getReleasedAt() { return releasedAt; }</span>
+<span class="nc" id="L88">    public String getReleasedBy() { return releasedBy; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

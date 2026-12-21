@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogSnapshotRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.repository</a> &gt; <span class="el_source">LogSnapshotRepository.java</span></div><h1>LogSnapshotRepository.java</h1><pre class="source lang-java linenums">package com.jnu.sam.repository;
+
+import com.jnu.sam.domain.LogSnapshot;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 日志快照仓储。
+ *
+ * &lt;p&gt;哈希链按「服务器 + 文件路径」维度独立维护，查询时按采集时间升序，
+ * 便于从基线开始逐条校验链的连续性。&lt;/p&gt;
+ */
+public class LogSnapshotRepository extends AbstractInMemoryRepository&lt;LogSnapshot&gt; {
+
+<span class="fc" id="L19">    private static final Comparator&lt;LogSnapshot&gt; BY_TIME_ASC =</span>
+<span class="fc" id="L20">            new Comparator&lt;LogSnapshot&gt;() {</span>
+                @Override
+                public int compare(LogSnapshot left, LogSnapshot right) {
+<span class="fc" id="L23">                    int byTime = left.getCapturedAt().compareTo(right.getCapturedAt());</span>
+                    // 同一毫秒内连续采集时，按主键（递增序号）保持创建顺序
+<span class="fc bfc" id="L25" title="All 2 branches covered.">                    return byTime != 0 ? byTime : left.getId().compareTo(right.getId());</span>
+                }
+            };
+
+    public LogSnapshotRepository() {
+<span class="fc" id="L30">        super(LogSnapshot::getId);</span>
+<span class="fc" id="L31">    }</span>
+
+    public List&lt;LogSnapshot&gt; findByServerId(String serverId) {
+<span class="fc" id="L34">        return filter(snapshot -&gt; snapshot.getServerId().equals(serverId));</span>
+    }
+
+    public List&lt;LogSnapshot&gt; findChain(String serverId, String filePath) {
+<span class="pc bpc" id="L38" title="1 of 2 branches missed.">        List&lt;LogSnapshot&gt; chain = filter(snapshot -&gt; snapshot.getServerId().equals(serverId)</span>
+<span class="pc bpc" id="L39" title="1 of 2 branches missed.">                &amp;&amp; snapshot.getFilePath().equals(filePath));</span>
+<span class="fc" id="L40">        Collections.sort(chain, BY_TIME_ASC);</span>
+<span class="fc" id="L41">        return chain;</span>
+    }
+
+    public Optional&lt;LogSnapshot&gt; findLatest(String serverId, String filePath) {
+<span class="fc" id="L45">        List&lt;LogSnapshot&gt; chain = findChain(serverId, filePath);</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        return chain.isEmpty() ? Optional.&lt;LogSnapshot&gt;empty() : Optional.of(chain.get(chain.size() - 1));</span>
+    }
+
+    public Optional&lt;LogSnapshot&gt; findLatestBaseline(String serverId, String filePath) {
+<span class="fc" id="L50">        List&lt;LogSnapshot&gt; chain = findChain(serverId, filePath);</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        for (int i = chain.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">            if (chain.get(i).isBaseline()) {</span>
+<span class="fc" id="L53">                return Optional.of(chain.get(i));</span>
+            }
+        }
+<span class="fc" id="L56">        return Optional.empty();</span>
+    }
+
+    public List&lt;String&gt; listAuditedFiles(String serverId) {
+<span class="fc" id="L60">        List&lt;String&gt; paths = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        for (LogSnapshot snapshot : findByServerId(serverId)) {</span>
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">            if (snapshot.isBaseline() &amp;&amp; !paths.contains(snapshot.getFilePath())) {</span>
+<span class="fc" id="L63">                paths.add(snapshot.getFilePath());</span>
+            }
+<span class="fc" id="L65">        }</span>
+<span class="fc" id="L66">        Collections.sort(paths);</span>
+<span class="fc" id="L67">        return paths;</span>
+    }
+
+    public long countByServer(String serverId) {
+<span class="nc" id="L71">        return findByServerId(serverId).size();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

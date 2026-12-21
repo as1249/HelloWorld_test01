@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AlertRule.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">AlertRule.java</span></div><h1>AlertRule.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Ids;
+
+/**
+ * 告警规则。
+ *
+ * &lt;p&gt;资源指标类规则以「阈值 + 冷却时间」描述：指标值超过阈值时触发，
+ * 同一节点同一规则在冷却期内不重复告警，避免告警风暴。&lt;/p&gt;
+ */
+public class AlertRule {
+
+    private final String id;
+    private final String name;
+    private final AlertType type;
+    private final Severity severity;
+    private final double threshold;
+    private final long cooldownSeconds;
+    private boolean enabled;
+
+    private AlertRule(String id, String name, AlertType type, Severity severity,
+<span class="fc" id="L23">                      double threshold, long cooldownSeconds, boolean enabled) {</span>
+<span class="fc" id="L24">        this.id = id;</span>
+<span class="fc" id="L25">        this.name = name;</span>
+<span class="fc" id="L26">        this.type = type;</span>
+<span class="fc" id="L27">        this.severity = severity;</span>
+<span class="fc" id="L28">        this.threshold = threshold;</span>
+<span class="fc" id="L29">        this.cooldownSeconds = cooldownSeconds;</span>
+<span class="fc" id="L30">        this.enabled = enabled;</span>
+<span class="fc" id="L31">    }</span>
+
+    public static AlertRule metricRule(String name, AlertType type, Severity severity,
+                                       double threshold, long cooldownSeconds) {
+<span class="fc" id="L35">        Checks.requireNotNull(type, &quot;告警类型&quot;);</span>
+<span class="fc" id="L36">        Checks.require(type.isMetric(), &quot;规则类型必须是资源指标类告警&quot;);</span>
+<span class="fc" id="L37">        Checks.requireRange(threshold, 0, 100, &quot;阈值&quot;);</span>
+<span class="fc" id="L38">        Checks.requirePositive(cooldownSeconds, &quot;冷却时间&quot;);</span>
+<span class="fc" id="L39">        return new AlertRule(Ids.next(&quot;RULE&quot;), Checks.requireText(name, &quot;规则名称&quot;),</span>
+<span class="fc" id="L40">                type, Checks.requireNotNull(severity, &quot;告警级别&quot;), threshold, cooldownSeconds, true);</span>
+    }
+
+    public boolean matches(double value) {
+<span class="fc bfc" id="L44" title="All 4 branches covered.">        return enabled &amp;&amp; value &gt; threshold;</span>
+    }
+
+    public void disable() {
+<span class="fc" id="L48">        this.enabled = false;</span>
+<span class="fc" id="L49">    }</span>
+
+    public void enable() {
+<span class="fc" id="L52">        this.enabled = true;</span>
+<span class="fc" id="L53">    }</span>
+
+    public String describe() {
+<span class="fc" id="L56">        return String.format(&quot;%s：%s &gt; %.1f%% 触发%s告警（冷却 %d 秒）&quot;,</span>
+<span class="fc" id="L57">                name, type.getLabel(), threshold, severity.getLabel(), cooldownSeconds);</span>
+    }
+
+<span class="fc" id="L60">    public String getId() { return id; }</span>
+<span class="fc" id="L61">    public String getName() { return name; }</span>
+
+<span class="fc" id="L63">    public AlertType getType() { return type; }</span>
+<span class="fc" id="L64">    public Severity getSeverity() { return severity; }</span>
+
+<span class="fc" id="L66">    public double getThreshold() { return threshold; }</span>
+<span class="fc" id="L67">    public long getCooldownSeconds() { return cooldownSeconds; }</span>
+
+<span class="fc" id="L69">    public boolean isEnabled() { return enabled; }</span>
+
+    @Override
+    public String toString() {
+<span class="fc" id="L73">        return describe();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

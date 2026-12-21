@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MonitorMetric.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">MonitorMetric.java</span></div><h1>MonitorMetric.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Ids;
+
+import java.time.Instant;
+
+/**
+ * 服务器资源监控指标快照。
+ *
+ * &lt;p&gt;由 Agent 定时上报，包含 CPU、内存、磁盘使用率与负载等指标。
+ * 使用率统一以百分比（0-100）表示，便于与告警规则阈值直接比较。&lt;/p&gt;
+ */
+public class MonitorMetric {
+
+    private final String id;
+    private final String serverId;
+    private final double cpuUsage;
+    private final double memoryUsage;
+    private final double diskUsage;
+    private final double loadAverage;
+    private final double netInKbps;
+    private final double netOutKbps;
+    private final Instant collectedAt;
+
+    private MonitorMetric(String id, String serverId, double cpuUsage, double memoryUsage,
+                          double diskUsage, double loadAverage, double netInKbps,
+<span class="fc" id="L28">                          double netOutKbps, Instant collectedAt) {</span>
+<span class="fc" id="L29">        this.id = id;</span>
+<span class="fc" id="L30">        this.serverId = serverId;</span>
+<span class="fc" id="L31">        this.cpuUsage = cpuUsage;</span>
+<span class="fc" id="L32">        this.memoryUsage = memoryUsage;</span>
+<span class="fc" id="L33">        this.diskUsage = diskUsage;</span>
+<span class="fc" id="L34">        this.loadAverage = loadAverage;</span>
+<span class="fc" id="L35">        this.netInKbps = netInKbps;</span>
+<span class="fc" id="L36">        this.netOutKbps = netOutKbps;</span>
+<span class="fc" id="L37">        this.collectedAt = collectedAt;</span>
+<span class="fc" id="L38">    }</span>
+
+    public static MonitorMetric collect(String serverId, double cpuUsage, double memoryUsage,
+                                        double diskUsage, double loadAverage,
+                                        double netInKbps, double netOutKbps) {
+<span class="fc" id="L43">        String server = Checks.requireText(serverId, &quot;服务器 ID&quot;);</span>
+<span class="fc" id="L44">        Checks.requireRange(cpuUsage, 0, 100, &quot;CPU 使用率&quot;);</span>
+<span class="fc" id="L45">        Checks.requireRange(memoryUsage, 0, 100, &quot;内存使用率&quot;);</span>
+<span class="fc" id="L46">        Checks.requireRange(diskUsage, 0, 100, &quot;磁盘使用率&quot;);</span>
+<span class="fc" id="L47">        Checks.requireRange(loadAverage, 0, 1000, &quot;系统负载&quot;);</span>
+<span class="pc bpc" id="L48" title="1 of 4 branches missed.">        Checks.require(netInKbps &gt;= 0 &amp;&amp; netOutKbps &gt;= 0, &quot;网络流量不能为负数&quot;);</span>
+<span class="fc" id="L49">        return new MonitorMetric(Ids.next(&quot;MET&quot;), server, cpuUsage, memoryUsage,</span>
+<span class="fc" id="L50">                diskUsage, loadAverage, netInKbps, netOutKbps, Instant.now());</span>
+    }
+
+    public double maxUsage() {
+<span class="fc" id="L54">        return Math.max(cpuUsage, Math.max(memoryUsage, diskUsage));</span>
+    }
+
+<span class="fc" id="L57">    public String getUsageSummary() { return String.format(&quot;CPU %.1f%% / 内存 %.1f%% / 磁盘 %.1f%%&quot;, cpuUsage, memoryUsage, diskUsage); }</span>
+<span class="fc" id="L58">    public String getId() { return id; }</span>
+
+<span class="fc" id="L60">    public String getServerId() { return serverId; }</span>
+<span class="fc" id="L61">    public double getCpuUsage() { return cpuUsage; }</span>
+
+<span class="fc" id="L63">    public double getMemoryUsage() { return memoryUsage; }</span>
+<span class="fc" id="L64">    public double getDiskUsage() { return diskUsage; }</span>
+
+<span class="fc" id="L66">    public double getLoadAverage() { return loadAverage; }</span>
+<span class="nc" id="L67">    public double getNetInKbps() { return netInKbps; }</span>
+
+<span class="nc" id="L69">    public double getNetOutKbps() { return netOutKbps; }</span>
+<span class="fc" id="L70">    public Instant getCollectedAt() { return collectedAt; }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L74">        return getUsageSummary();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

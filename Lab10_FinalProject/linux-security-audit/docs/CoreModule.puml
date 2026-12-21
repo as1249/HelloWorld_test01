@@ -1,0 +1,49 @@
+@startuml CoreModule
+' 日志安全审计模块 —— 核心用例图（PlantUML 版，便于二次编辑）
+' 渲染方式：plantuml -tpng CoreModule.puml
+left to right direction
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #E9F2FC
+  BorderColor #2F5D9E
+  FontSize 14
+}
+skinparam actorStyle awesome
+
+actor "安全审计员" as auditor
+actor "系统管理员" as admin
+actor "定时校验任务" as scheduler <<system>>
+
+rectangle "日志安全审计模块" {
+  usecase "查看日志篡改告警" as UC_VIEW
+  usecase "展示哈希指纹详情" as UC_HASH
+  usecase "一键阻断攻击源IP" as UC_BLOCK
+  usecase "记录阻断操作日志" as UC_OPLOG
+  usecase "生成审计报表" as UC_REPORT
+  usecase "导出 PDF" as UC_PDF
+  usecase "导出 Excel" as UC_XLS
+  usecase "初始化哈希基线" as UC_BASE
+  usecase "配置告警规则" as UC_RULE
+  usecase "自动校验日志完整性" as UC_AUTO
+  usecase "计算哈希指纹" as UC_CALC
+  usecase "推送篡改告警通知" as UC_NOTIFY
+}
+
+auditor --> UC_VIEW
+auditor --> UC_BLOCK
+auditor --> UC_REPORT
+admin --> UC_BASE
+admin --> UC_RULE
+scheduler --> UC_AUTO
+
+UC_VIEW ..> UC_HASH : <<include>>
+UC_BLOCK ..> UC_OPLOG : <<include>>
+UC_AUTO ..> UC_CALC : <<include>>
+
+UC_BLOCK ..> UC_VIEW : <<extend>>\n扩展点：确认持续攻击
+UC_NOTIFY ..> UC_AUTO : <<extend>>\n条件：哈希指纹不一致
+
+UC_PDF --|> UC_REPORT
+UC_XLS --|> UC_REPORT
+
+@enduml

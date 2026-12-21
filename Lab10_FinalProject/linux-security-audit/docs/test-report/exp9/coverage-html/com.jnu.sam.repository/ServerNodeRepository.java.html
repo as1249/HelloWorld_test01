@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ServerNodeRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.repository</a> &gt; <span class="el_source">ServerNodeRepository.java</span></div><h1>ServerNodeRepository.java</h1><pre class="source lang-java linenums">package com.jnu.sam.repository;
+
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.ServerStatus;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 服务器节点仓储。
+ */
+public class ServerNodeRepository extends AbstractInMemoryRepository&lt;ServerNode&gt; {
+
+    public ServerNodeRepository() {
+<span class="fc" id="L15">        super(ServerNode::getId);</span>
+<span class="fc" id="L16">    }</span>
+
+    public Optional&lt;ServerNode&gt; findByIp(String ip) {
+<span class="pc bpc" id="L19" title="1 of 2 branches missed.">        if (ip == null) {</span>
+<span class="nc" id="L20">            return Optional.empty();</span>
+        }
+<span class="fc bfc" id="L22" title="All 2 branches covered.">        for (ServerNode node : findAll()) {</span>
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">            if (node.getIp().equals(ip.trim())) {</span>
+<span class="fc" id="L24">                return Optional.of(node);</span>
+            }
+<span class="nc" id="L26">        }</span>
+<span class="fc" id="L27">        return Optional.empty();</span>
+    }
+
+    public Optional&lt;ServerNode&gt; findByHostname(String hostname) {
+<span class="nc bnc" id="L31" title="All 2 branches missed.">        if (hostname == null) {</span>
+<span class="nc" id="L32">            return Optional.empty();</span>
+        }
+<span class="nc bnc" id="L34" title="All 2 branches missed.">        for (ServerNode node : findAll()) {</span>
+<span class="nc bnc" id="L35" title="All 2 branches missed.">            if (node.getHostname().equalsIgnoreCase(hostname.trim())) {</span>
+<span class="nc" id="L36">                return Optional.of(node);</span>
+            }
+<span class="nc" id="L38">        }</span>
+<span class="nc" id="L39">        return Optional.empty();</span>
+    }
+
+    public List&lt;ServerNode&gt; findByStatus(ServerStatus status) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        return filter(node -&gt; node.getStatus() == status);</span>
+    }
+
+    public long countByStatus(ServerStatus status) {
+<span class="fc" id="L47">        return findByStatus(status).size();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

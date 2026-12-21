@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Permission.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">Permission.java</span></div><h1>Permission.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+/**
+ * 系统权限点。
+ *
+ * &lt;p&gt;采用 RBAC 模型：权限授予角色，角色再授予用户。新增功能时只需增加权限点，
+ * 无需修改用户表结构。&lt;/p&gt;
+ */
+<span class="fc" id="L9">public enum Permission {</span>
+
+<span class="fc" id="L11">    MONITOR_VIEW(&quot;查看监控数据&quot;),</span>
+<span class="fc" id="L12">    SERVER_MANAGE(&quot;服务器节点管理&quot;),</span>
+<span class="fc" id="L13">    ALERT_VIEW(&quot;查看告警&quot;),</span>
+<span class="fc" id="L14">    ALERT_HANDLE(&quot;处理告警&quot;),</span>
+<span class="fc" id="L15">    ALERT_BLOCK(&quot;阻断攻击源 IP&quot;),</span>
+<span class="fc" id="L16">    LOG_AUDIT(&quot;日志基线维护与完整性校验&quot;),</span>
+<span class="fc" id="L17">    REPORT_EXPORT(&quot;生成与导出审计报表&quot;),</span>
+<span class="fc" id="L18">    RULE_MANAGE(&quot;告警规则管理&quot;),</span>
+<span class="fc" id="L19">    USER_MANAGE(&quot;用户管理&quot;);</span>
+
+    private final String label;
+
+<span class="fc" id="L23">    Permission(String label) {</span>
+<span class="fc" id="L24">        this.label = label;</span>
+<span class="fc" id="L25">    }</span>
+
+<span class="fc" id="L27">    public String getLabel() { return label; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

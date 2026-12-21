@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DemoScenario.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.app</a> &gt; <span class="el_source">DemoScenario.java</span></div><h1>DemoScenario.java</h1><pre class="source lang-java linenums">package com.jnu.sam.app;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.TimeUtils;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertType;
+import com.jnu.sam.domain.AuditReport;
+import com.jnu.sam.domain.AuditVerifyResult;
+import com.jnu.sam.domain.BlockRecord;
+import com.jnu.sam.domain.LogSnapshot;
+import com.jnu.sam.domain.Permission;
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.domain.TamperAlert;
+import com.jnu.sam.util.HashUtils;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
+
+/**
+ * 端到端演示场景。
+ *
+ * &lt;p&gt;以脚本方式串起「登录 → 节点注册 → 指标上报 → 基线建立 → 篡改检测 →
+ * 一键阻断 → 报表导出」的完整链路，并对关键结果做断言，可作为冒烟测试使用。&lt;/p&gt;
+ */
+public class DemoScenario {
+
+    private final ApplicationContext context;
+
+<span class="nc" id="L32">    public DemoScenario(ApplicationContext context) {</span>
+<span class="nc" id="L33">        this.context = context;</span>
+<span class="nc" id="L34">    }</span>
+
+    public void run() {
+<span class="nc" id="L37">        banner();</span>
+<span class="nc" id="L38">        SysUser admin = context.getAuthService().login(&quot;admin&quot;, &quot;Admin@123&quot;, &quot;127.0.0.1&quot;);</span>
+<span class="nc" id="L39">        SysUser auditor = context.getAuthService().login(&quot;auditor&quot;, &quot;Audit@123&quot;, &quot;127.0.0.1&quot;);</span>
+
+<span class="nc" id="L41">        section(&quot;1. 注册被监控节点&quot;);</span>
+<span class="nc" id="L42">        ServerNode web = context.getMonitorService()</span>
+<span class="nc" id="L43">                .registerServer(admin, &quot;web-01&quot;, &quot;10.0.0.11&quot;, &quot;CentOS 7.9&quot;);</span>
+<span class="nc" id="L44">        ServerNode db = context.getMonitorService()</span>
+<span class="nc" id="L45">                .registerServer(admin, &quot;db-01&quot;, &quot;10.0.0.21&quot;, &quot;Ubuntu 22.04&quot;);</span>
+<span class="nc" id="L46">        context.getMonitorService().heartbeat(web.getId(), &quot;agent-1.2.0&quot;);</span>
+<span class="nc" id="L47">        context.getMonitorService().heartbeat(db.getId(), &quot;agent-1.2.0&quot;);</span>
+<span class="nc" id="L48">        System.out.println(&quot;已注册节点：&quot; + web.getEndpoint() + &quot; / &quot; + db.getEndpoint());</span>
+<span class="nc bnc" id="L49" title="All 2 branches missed.">        check(context.getMonitorService().countServers() == 2, &quot;节点注册数量应为 2&quot;);</span>
+
+<span class="nc" id="L51">        section(&quot;2. 上报监控指标并触发阈值告警&quot;);</span>
+<span class="nc" id="L52">        context.getMonitorService().upload(web.getId(), 42.5, 55.2, 47.8, 1.2, 3200, 1800);</span>
+<span class="nc" id="L53">        context.getMonitorService().upload(db.getId(), 93.6, 88.4, 71.0, 6.4, 8800, 5300);</span>
+<span class="nc" id="L54">        System.out.println(&quot;web-01 指标已上报（正常区间）&quot;);</span>
+<span class="nc" id="L55">        System.out.println(&quot;db-01 指标已上报（CPU 93.6%，超过 85% 阈值）&quot;);</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">        check(context.getAlertService().countOpen() &gt;= 1, &quot;应至少产生一条资源告警&quot;);</span>
+
+<span class="nc" id="L58">        section(&quot;3. 为日志文件建立哈希基线&quot;);</span>
+<span class="nc" id="L59">        String secureLog = &quot;Dec 07 09:01:22 web-01 sshd[1201]: Accepted password for deploy from 10.0.0.5\n&quot;</span>
+                + &quot;Dec 07 09:03:10 web-01 sshd[1215]: Accepted publickey for ops from 10.0.0.8\n&quot;
+                + &quot;Dec 07 09:10:44 web-01 sudo: deploy : TTY=pts/0 ; PWD=/opt/app ; COMMAND=/bin/systemctl restart app&quot;;
+<span class="nc" id="L62">        LogSnapshot baseline = context.getLogAuditService()</span>
+<span class="nc" id="L63">                .initBaseline(web.getId(), &quot;/var/log/secure&quot;, secureLog, auditor);</span>
+<span class="nc" id="L64">        System.out.println(&quot;基线快照：&quot; + baseline.getId());</span>
+<span class="nc" id="L65">        System.out.println(&quot;内容摘要：&quot; + HashUtils.shortHash(baseline.getContentHash()));</span>
+<span class="nc" id="L66">        System.out.println(&quot;链哈希  ：&quot; + HashUtils.shortHash(baseline.getChainHash()));</span>
+
+<span class="nc" id="L68">        section(&quot;4. 校验未篡改日志&quot;);</span>
+<span class="nc" id="L69">        AuditVerifyResult first = context.getLogAuditService()</span>
+<span class="nc" id="L70">                .verify(web.getId(), &quot;/var/log/secure&quot;, secureLog);</span>
+<span class="nc" id="L71">        System.out.println(&quot;校验结论：&quot; + first.getMessage());</span>
+<span class="nc" id="L72">        check(first.isConsistent(), &quot;原始日志应与基线一致&quot;);</span>
+
+<span class="nc" id="L74">        section(&quot;5. 模拟攻击者篡改日志并再次校验&quot;);</span>
+<span class="nc" id="L75">        String tampered = secureLog</span>
+                + &quot;\nDec 07 03:14:07 web-01 sshd[1900]: Accepted password for root from 203.0.113.9&quot;;
+<span class="nc" id="L77">        AuditVerifyResult tamperedResult = context.getLogAuditService()</span>
+<span class="nc" id="L78">                .verify(web.getId(), &quot;/var/log/secure&quot;, tampered);</span>
+<span class="nc" id="L79">        System.out.println(&quot;校验结论：&quot; + tamperedResult.getMessage());</span>
+<span class="nc" id="L80">        System.out.println(&quot;期望摘要：&quot; + tamperedResult.getExpectedHash());</span>
+<span class="nc" id="L81">        System.out.println(&quot;实际摘要：&quot; + tamperedResult.getActualHash());</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        check(!tamperedResult.isConsistent(), &quot;篡改后的日志不应通过校验&quot;);</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">        check(tamperedResult.getAlertId() != null, &quot;篡改应生成告警&quot;);</span>
+
+<span class="nc" id="L85">        Alert tamperAlert = context.getAlertService().require(tamperedResult.getAlertId());</span>
+<span class="nc" id="L86">        check(tamperAlert instanceof TamperAlert, &quot;告警类型应为 TamperAlert&quot;);</span>
+<span class="nc" id="L87">        TamperAlert detail = (TamperAlert) tamperAlert;</span>
+<span class="nc" id="L88">        System.out.println(&quot;告警编号：&quot; + detail.getId() + &quot;，级别：&quot; + detail.getSeverity().getLabel());</span>
+<span class="nc" id="L89">        System.out.println(&quot;涉及文件：&quot; + detail.getFilePath());</span>
+<span class="nc" id="L90">        System.out.println(&quot;来源 IP  ：&quot; + detail.getSourceIp());</span>
+
+<span class="nc" id="L92">        section(&quot;6. 一键阻断攻击源 IP（扩展用例）&quot;);</span>
+<span class="nc" id="L93">        BlockRecord block = context.getBlockService().blockAlertSource(tamperAlert.getId(), auditor);</span>
+<span class="nc" id="L94">        System.out.println(&quot;阻断记录：&quot; + block.getId() + &quot;，防火墙规则：&quot; + block.getFirewallRuleId());</span>
+<span class="nc" id="L95">        System.out.println(&quot;规则有效期至：&quot; + TimeUtils.format(block.getExpireAt()));</span>
+<span class="nc" id="L96">        check(context.getBlockService().isBlocked(tamperAlert.getSourceIp()), &quot;来源 IP 应处于阻断状态&quot;);</span>
+
+<span class="nc" id="L98">        section(&quot;7. 校验哈希链完整性&quot;);</span>
+<span class="nc" id="L99">        boolean chainValid = context.getLogAuditService()</span>
+<span class="nc" id="L100">                .verifyChain(web.getId(), &quot;/var/log/secure&quot;);</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        System.out.println(&quot;哈希链校验结果：&quot; + (chainValid ? &quot;完整&quot; : &quot;断裂&quot;));</span>
+<span class="nc" id="L102">        check(chainValid, &quot;正常流程下哈希链应保持完整&quot;);</span>
+<span class="nc" id="L103">        int historySize = context.getLogAuditService()</span>
+<span class="nc" id="L104">                .history(web.getId(), &quot;/var/log/secure&quot;).size();</span>
+<span class="nc" id="L105">        System.out.println(&quot;快照数量：&quot; + historySize + &quot;（1 条基线 + &quot; + (historySize - 1) + &quot; 条校验捕获）&quot;);</span>
+
+<span class="nc" id="L107">        section(&quot;8. 恢复原始日志后复验&quot;);</span>
+<span class="nc" id="L108">        AuditVerifyResult restored = context.getLogAuditService()</span>
+<span class="nc" id="L109">                .verify(web.getId(), &quot;/var/log/secure&quot;, secureLog);</span>
+<span class="nc" id="L110">        System.out.println(&quot;校验结论：&quot; + restored.getMessage());</span>
+<span class="nc" id="L111">        check(restored.isConsistent(), &quot;恢复原始内容后应重新与基线一致&quot;);</span>
+
+<span class="nc" id="L113">        section(&quot;9. 生成并导出审计报表&quot;);</span>
+<span class="nc" id="L114">        AuditReport report = context.getReportService().generate(30);</span>
+<span class="nc" id="L115">        System.out.println(report.getOverview());</span>
+        try {
+<span class="nc" id="L117">            List&lt;Path&gt; files = context.getReportService()</span>
+<span class="nc" id="L118">                    .export(report, Paths.get(&quot;output&quot;));</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            for (Path file : files) {</span>
+<span class="nc" id="L120">                System.out.println(&quot;已导出：&quot; + file.toAbsolutePath());</span>
+<span class="nc" id="L121">            }</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">            check(!files.isEmpty(), &quot;报表文件应导出成功&quot;);</span>
+<span class="nc" id="L123">        } catch (IOException e) {</span>
+<span class="nc" id="L124">            throw new IllegalStateException(&quot;报表导出失败&quot;, e);</span>
+<span class="nc" id="L125">        }</span>
+
+<span class="nc" id="L127">        section(&quot;10. 权限校验（RBAC）&quot;);</span>
+        try {
+<span class="nc" id="L129">            context.getMonitorService().registerServer(auditor, &quot;hack-01&quot;, &quot;10.0.0.99&quot;, &quot;CentOS 7&quot;);</span>
+<span class="nc" id="L130">            throw new IllegalStateException(&quot;审计员不应具备节点注册权限&quot;);</span>
+<span class="nc" id="L131">        } catch (BizException e) {</span>
+<span class="nc" id="L132">            System.out.println(&quot;预期内拒绝：&quot; + e.getMessage() + &quot;（权限点 &quot; + Permission.SERVER_MANAGE.name() + &quot;）&quot;);</span>
+        }
+
+<span class="nc" id="L135">        section(&quot;11. 安全运营看板&quot;);</span>
+<span class="nc" id="L136">        System.out.println(context.getDashboardService().render());</span>
+
+<span class="nc" id="L138">        System.out.println();</span>
+<span class="nc" id="L139">        System.out.println(&quot;演示完成：所有断言通过，核心链路运行正常。&quot;);</span>
+<span class="nc" id="L140">    }</span>
+
+    private void check(boolean condition, String message) {
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        if (!condition) {</span>
+<span class="nc" id="L144">            throw new IllegalStateException(&quot;断言失败：&quot; + message);</span>
+        }
+<span class="nc" id="L146">        System.out.println(&quot;[OK] &quot; + message);</span>
+<span class="nc" id="L147">    }</span>
+
+    private void section(String title) {
+<span class="nc" id="L150">        System.out.println();</span>
+<span class="nc" id="L151">        System.out.println(&quot;──────── &quot; + title + &quot; ────────&quot;);</span>
+<span class="nc" id="L152">    }</span>
+
+    private void banner() {
+<span class="nc" id="L155">        System.out.println(&quot;============================================================&quot;);</span>
+<span class="nc" id="L156">        System.out.println(&quot;  Linux 服务器安全监控与审计平台 · 核心模块演示&quot;);</span>
+<span class="nc" id="L157">        System.out.println(&quot;  实验六：编码规范与模块化编程（Java / 无第三方依赖）&quot;);</span>
+<span class="nc" id="L158">        System.out.println(&quot;============================================================&quot;);</span>
+<span class="nc" id="L159">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

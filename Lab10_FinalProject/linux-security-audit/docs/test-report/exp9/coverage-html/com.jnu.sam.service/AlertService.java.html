@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AlertService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service</a> &gt; <span class="el_source">AlertService.java</span></div><h1>AlertService.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertStatus;
+import com.jnu.sam.domain.Permission;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.repository.AlertRepository;
+import com.jnu.sam.repository.OperationLogRepository;
+import com.jnu.sam.domain.OperationLog;
+import com.jnu.sam.service.notify.NotificationMessage;
+import com.jnu.sam.service.notify.NotificationService;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * 告警服务。
+ *
+ * &lt;p&gt;负责告警的创建、通知、查询与状态流转。创建告警时按严重级别决定是否
+ * 立即通知：中危及以上才推送，避免低危噪声淹没审计员。&lt;/p&gt;
+ */
+public class AlertService {
+
+<span class="fc" id="L30">    private static final Comparator&lt;Alert&gt; BY_SEVERITY_THEN_TIME = new Comparator&lt;Alert&gt;() {</span>
+        @Override
+        public int compare(Alert left, Alert right) {
+<span class="nc" id="L33">            int bySeverity = Integer.compare(right.getSeverity().getWeight(), left.getSeverity().getWeight());</span>
+<span class="nc bnc" id="L34" title="All 2 branches missed.">            if (bySeverity != 0) {</span>
+<span class="nc" id="L35">                return bySeverity;</span>
+            }
+<span class="nc" id="L37">            return right.getCreatedAt().compareTo(left.getCreatedAt());</span>
+        }
+    };
+
+    private final AlertRepository alerts;
+    private final NotificationService notifier;
+    private final OperationLogRepository operationLogs;
+
+    public AlertService(AlertRepository alerts, NotificationService notifier,
+<span class="fc" id="L46">                        OperationLogRepository operationLogs) {</span>
+<span class="fc" id="L47">        this.alerts = alerts;</span>
+<span class="fc" id="L48">        this.notifier = notifier;</span>
+<span class="fc" id="L49">        this.operationLogs = operationLogs;</span>
+<span class="fc" id="L50">    }</span>
+
+    public Alert raise(Alert alert) {
+<span class="fc" id="L53">        Checks.requireNotNull(alert, &quot;告警&quot;);</span>
+<span class="fc" id="L54">        alerts.save(alert);</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (alert.getSeverity().atLeast(Severity.MEDIUM)) {</span>
+<span class="fc" id="L56">            notifier.send(NotificationMessage.from(alert));</span>
+        }
+<span class="fc" id="L58">        return alert;</span>
+    }
+
+    public List&lt;Alert&gt; listOpen() {
+<span class="fc" id="L62">        List&lt;Alert&gt; result = new ArrayList&lt;Alert&gt;();</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        for (Alert alert : alerts.findAll()) {</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">            if (alert.isOpen()) {</span>
+<span class="fc" id="L65">                result.add(alert);</span>
+            }
+<span class="fc" id="L67">        }</span>
+<span class="fc" id="L68">        Collections.sort(result, BY_SEVERITY_THEN_TIME);</span>
+<span class="fc" id="L69">        return result;</span>
+    }
+
+    public List&lt;Alert&gt; listAll() {
+<span class="nc" id="L73">        return alerts.findRecent(Integer.MAX_VALUE);</span>
+    }
+
+    public List&lt;Alert&gt; listRecent(int limit) {
+<span class="nc" id="L77">        return alerts.findRecent(limit);</span>
+    }
+
+    public List&lt;Alert&gt; listByStatus(AlertStatus status) {
+<span class="nc" id="L81">        return alerts.findByStatus(status);</span>
+    }
+
+    public Alert require(String alertId) {
+<span class="fc" id="L85">        return alerts.findById(Checks.requireText(alertId, &quot;告警编号&quot;))</span>
+<span class="pc" id="L86">                .orElseThrow(() -&gt; new BizException(ErrorCode.NOT_FOUND, &quot;告警不存在：&quot; + alertId));</span>
+    }
+
+    public Alert acknowledge(String alertId, SysUser operator) {
+<span class="nc" id="L90">        AuthService.checkPermission(operator, Permission.ALERT_HANDLE);</span>
+<span class="nc" id="L91">        Alert alert = require(alertId);</span>
+<span class="nc" id="L92">        alert.acknowledge(operator);</span>
+<span class="nc" id="L93">        alerts.save(alert);</span>
+<span class="nc" id="L94">        operationLogs.save(OperationLog.of(operator, &quot;ACK_ALERT&quot;, &quot;ALERT&quot;, alert.getId(),</span>
+<span class="nc" id="L95">                &quot;确认告警：&quot; + alert.getTitle()));</span>
+<span class="nc" id="L96">        return alert;</span>
+    }
+
+    public Alert resolve(String alertId, SysUser operator, String note) {
+<span class="fc" id="L100">        AuthService.checkPermission(operator, Permission.ALERT_HANDLE);</span>
+<span class="fc" id="L101">        Alert alert = require(alertId);</span>
+<span class="fc" id="L102">        alert.resolve(operator, note);</span>
+<span class="fc" id="L103">        alerts.save(alert);</span>
+<span class="fc" id="L104">        operationLogs.save(OperationLog.of(operator, &quot;RESOLVE_ALERT&quot;, &quot;ALERT&quot;, alert.getId(),</span>
+<span class="fc" id="L105">                &quot;解决告警：&quot; + alert.getTitle() + &quot;，说明：&quot; + note));</span>
+<span class="fc" id="L106">        return alert;</span>
+    }
+
+    public Alert ignore(String alertId, SysUser operator, String note) {
+<span class="nc" id="L110">        AuthService.checkPermission(operator, Permission.ALERT_HANDLE);</span>
+<span class="nc" id="L111">        Alert alert = require(alertId);</span>
+<span class="nc" id="L112">        alert.ignore(operator, note);</span>
+<span class="nc" id="L113">        alerts.save(alert);</span>
+<span class="nc" id="L114">        operationLogs.save(OperationLog.of(operator, &quot;IGNORE_ALERT&quot;, &quot;ALERT&quot;, alert.getId(),</span>
+<span class="nc" id="L115">                &quot;忽略告警：&quot; + alert.getTitle() + &quot;，原因：&quot; + note));</span>
+<span class="nc" id="L116">        return alert;</span>
+    }
+
+    public int countOpen() {
+<span class="fc" id="L120">        return alerts.countOpen();</span>
+    }
+
+    public int countAll() {
+<span class="nc" id="L124">        return (int) alerts.count();</span>
+    }
+
+    public int countBySeverity(Severity severity) {
+<span class="fc" id="L128">        int count = 0;</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        for (Alert alert : alerts.findAll()) {</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            if (alert.getSeverity() == severity) {</span>
+<span class="fc" id="L131">                count++;</span>
+            }
+<span class="fc" id="L133">        }</span>
+<span class="fc" id="L134">        return count;</span>
+    }
+
+    public int retryFailedNotifications() {
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        if (notifier instanceof com.jnu.sam.service.notify.CompositeNotifier) {</span>
+<span class="nc" id="L139">            return ((com.jnu.sam.service.notify.CompositeNotifier) notifier).retryFailed();</span>
+        }
+<span class="nc" id="L141">        return 0;</span>
+    }
+
+    public String notifierChannel() {
+<span class="nc" id="L145">        return notifier.channel();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AlertStatus.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">AlertStatus.java</span></div><h1>AlertStatus.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+/**
+ * 告警处理状态。
+ *
+ * &lt;p&gt;状态流转：待处理 → 已确认 → 已解决；待处理/已确认也可被忽略。
+ * 已解决与已忽略为终态，不允许再次变更。&lt;/p&gt;
+ */
+<span class="fc" id="L9">public enum AlertStatus {</span>
+
+<span class="fc" id="L11">    OPEN(&quot;待处理&quot;),</span>
+<span class="fc" id="L12">    ACKNOWLEDGED(&quot;已确认&quot;),</span>
+<span class="fc" id="L13">    RESOLVED(&quot;已解决&quot;),</span>
+<span class="fc" id="L14">    IGNORED(&quot;已忽略&quot;);</span>
+
+    private final String label;
+
+<span class="fc" id="L18">    AlertStatus(String label) {</span>
+<span class="fc" id="L19">        this.label = label;</span>
+<span class="fc" id="L20">    }</span>
+
+<span class="fc" id="L22">    public String getLabel() { return label; }</span>
+<span class="fc bfc" id="L23" title="All 4 branches covered.">    public boolean isOpen() { return this == OPEN || this == ACKNOWLEDGED; }</span>
+
+<span class="pc bpc" id="L25" title="1 of 4 branches missed.">    public boolean isFinal() { return this == RESOLVED || this == IGNORED; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

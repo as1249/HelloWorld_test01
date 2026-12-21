@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DingTalkNotifier.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service.notify</a> &gt; <span class="el_source">DingTalkNotifier.java</span></div><h1>DingTalkNotifier.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service.notify;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Json;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * 钉钉群机器人通知渠道。
+ *
+ * &lt;p&gt;默认运行在「模拟模式」：不真正发起 HTTP 请求，只在日志中打印即将发送的
+ * JSON 报文，便于离线演示与自动化测试。配置真实 Webhook 并关闭模拟模式后，
+ * 通过 {@link HttpURLConnection} 发送 Markdown/Text 消息。&lt;/p&gt;
+ */
+public class DingTalkNotifier implements NotificationService {
+
+<span class="fc" id="L26">    private static final Logger LOGGER = Logger.getLogger(DingTalkNotifier.class.getName());</span>
+    private static final int CONNECT_TIMEOUT_MS = 3000;
+    private static final int READ_TIMEOUT_MS = 3000;
+
+    private final String webhookUrl;
+    private final boolean mock;
+
+<span class="fc" id="L33">    public DingTalkNotifier(String webhookUrl, boolean mock) {</span>
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        this.webhookUrl = webhookUrl == null ? &quot;&quot; : webhookUrl.trim();</span>
+<span class="pc bpc" id="L35" title="3 of 4 branches missed.">        this.mock = mock || this.webhookUrl.isEmpty();</span>
+<span class="fc" id="L36">    }</span>
+
+    @Override
+    public String channel() {
+<span class="fc" id="L40">        return &quot;钉钉&quot;;</span>
+    }
+
+    @Override
+    public boolean send(NotificationMessage message) {
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (message == null) {</span>
+<span class="fc" id="L46">            return false;</span>
+        }
+<span class="fc" id="L48">        String payload = buildPayload(message);</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (mock) {</span>
+<span class="fc" id="L50">            System.out.println(&quot;[钉钉] 模拟推送：&quot; + message.getTitle() + &quot; -&gt; &quot; + payload);</span>
+<span class="fc" id="L51">            return true;</span>
+        }
+<span class="nc" id="L53">        return post(payload);</span>
+    }
+
+    public String buildPayload(NotificationMessage message) {
+<span class="fc" id="L57">        String content = message.getTitle() + &quot;\n&quot; + message.getContent();</span>
+<span class="fc" id="L58">        return Json.object()</span>
+<span class="fc" id="L59">                .put(&quot;msgtype&quot;, &quot;text&quot;)</span>
+<span class="fc" id="L60">                .put(&quot;text&quot;, Json.object().put(&quot;content&quot;, content))</span>
+<span class="fc" id="L61">                .toString();</span>
+    }
+
+    private boolean post(String payload) {
+<span class="nc" id="L65">        HttpURLConnection connection = null;</span>
+        try {
+<span class="nc" id="L67">            URL url = URI.create(Checks.requireText(webhookUrl, &quot;钉钉 Webhook&quot;)).toURL();</span>
+<span class="nc" id="L68">            connection = (HttpURLConnection) url.openConnection();</span>
+<span class="nc" id="L69">            connection.setRequestMethod(&quot;POST&quot;);</span>
+<span class="nc" id="L70">            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);</span>
+<span class="nc" id="L71">            connection.setReadTimeout(READ_TIMEOUT_MS);</span>
+<span class="nc" id="L72">            connection.setDoOutput(true);</span>
+<span class="nc" id="L73">            connection.setRequestProperty(&quot;Content-Type&quot;, &quot;application/json; charset=UTF-8&quot;);</span>
+<span class="nc" id="L74">            OutputStream output = connection.getOutputStream();</span>
+            try {
+<span class="nc" id="L76">                output.write(payload.getBytes(StandardCharsets.UTF_8));</span>
+<span class="nc" id="L77">                output.flush();</span>
+            } finally {
+<span class="nc" id="L79">                output.close();</span>
+            }
+<span class="nc" id="L81">            int status = connection.getResponseCode();</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            if (status != HttpURLConnection.HTTP_OK) {</span>
+<span class="nc" id="L83">                LOGGER.warning(&quot;钉钉通知失败，HTTP 状态码：&quot; + status);</span>
+<span class="nc" id="L84">                return false;</span>
+            }
+<span class="nc" id="L86">            String body = readBody(connection.getInputStream());</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">            if (body.contains(&quot;\&quot;errcode\&quot;:0&quot;)) {</span>
+<span class="nc" id="L88">                return true;</span>
+            }
+<span class="nc" id="L90">            LOGGER.warning(&quot;钉钉返回业务错误：&quot; + body);</span>
+<span class="nc" id="L91">            return false;</span>
+<span class="nc" id="L92">        } catch (Exception e) {</span>
+<span class="nc" id="L93">            LOGGER.log(Level.WARNING, &quot;钉钉通知异常&quot;, e);</span>
+<span class="nc" id="L94">            return false;</span>
+        } finally {
+<span class="nc bnc" id="L96" title="All 2 branches missed.">            if (connection != null) {</span>
+<span class="nc" id="L97">                connection.disconnect();</span>
+            }
+        }
+    }
+
+    private String readBody(InputStream input) throws Exception {
+<span class="nc" id="L103">        StringBuilder buffer = new StringBuilder();</span>
+<span class="nc" id="L104">        BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));</span>
+        try {
+            String line;
+<span class="nc bnc" id="L107" title="All 2 branches missed.">            while ((line = reader.readLine()) != null) {</span>
+<span class="nc" id="L108">                buffer.append(line);</span>
+            }
+        } finally {
+<span class="nc" id="L111">            reader.close();</span>
+        }
+<span class="nc" id="L113">        return buffer.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

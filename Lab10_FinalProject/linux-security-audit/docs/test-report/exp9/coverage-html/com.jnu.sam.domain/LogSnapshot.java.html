@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogSnapshot.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">LogSnapshot.java</span></div><h1>LogSnapshot.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Ids;
+import com.jnu.sam.util.HashUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+
+/**
+ * 日志文件哈希快照。
+ *
+ * &lt;p&gt;每条快照记录文件内容摘要、前序链哈希与本条链哈希，形成防篡改的审计链：
+ * &lt;pre&gt;
+ * chainHash(n) = SHA-256( chainHash(n-1) | serverId | filePath | contentHash | capturedAt )
+ * &lt;/pre&gt;
+ * 基线快照的 {@code prevHash} 为常量 {@link #GENESIS}。攻击者修改日志内容后，
+ * 内容摘要变化，后续所有链值都无法自洽，从而被审计服务识别。&lt;/p&gt;
+ */
+public class LogSnapshot {
+
+    public static final String GENESIS = &quot;GENESIS&quot;;
+
+    private final String id;
+    private final String serverId;
+    private final String filePath;
+    private final long fileSize;
+    private final String contentHash;
+    private final String prevHash;
+    private final String chainHash;
+    private final Instant capturedAt;
+    private final boolean baseline;
+    private final String operatorId;
+
+    private LogSnapshot(String id, String serverId, String filePath, long fileSize,
+                        String contentHash, String prevHash, String chainHash,
+<span class="fc" id="L37">                        Instant capturedAt, boolean baseline, String operatorId) {</span>
+<span class="fc" id="L38">        this.id = id;</span>
+<span class="fc" id="L39">        this.serverId = serverId;</span>
+<span class="fc" id="L40">        this.filePath = filePath;</span>
+<span class="fc" id="L41">        this.fileSize = fileSize;</span>
+<span class="fc" id="L42">        this.contentHash = contentHash;</span>
+<span class="fc" id="L43">        this.prevHash = prevHash;</span>
+<span class="fc" id="L44">        this.chainHash = chainHash;</span>
+<span class="fc" id="L45">        this.capturedAt = capturedAt;</span>
+<span class="fc" id="L46">        this.baseline = baseline;</span>
+<span class="fc" id="L47">        this.operatorId = operatorId;</span>
+<span class="fc" id="L48">    }</span>
+
+    public static LogSnapshot createBaseline(String serverId, String filePath,
+                                             String content, String operatorId) {
+<span class="fc" id="L52">        return create(serverId, filePath, content, GENESIS, true, operatorId);</span>
+    }
+
+    public static LogSnapshot createCapture(String serverId, String filePath, String content,
+                                            LogSnapshot previous, String operatorId) {
+<span class="fc" id="L57">        Checks.requireNotNull(previous, &quot;前序快照&quot;);</span>
+<span class="fc" id="L58">        return create(serverId, filePath, content, previous.getChainHash(), false, operatorId);</span>
+    }
+
+    private static LogSnapshot create(String serverId, String filePath, String content,
+                                      String prevHash, boolean baseline, String operatorId) {
+<span class="fc" id="L63">        String server = Checks.requireText(serverId, &quot;服务器 ID&quot;);</span>
+<span class="fc" id="L64">        String path = Checks.requireText(filePath, &quot;日志文件路径&quot;);</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        String body = content == null ? &quot;&quot; : content;</span>
+<span class="fc" id="L66">        Instant now = Instant.now();</span>
+<span class="fc" id="L67">        String contentHash = HashUtils.sha256(body);</span>
+<span class="fc" id="L68">        String chainHash = computeChainHash(server, path, contentHash, prevHash, now);</span>
+<span class="fc" id="L69">        long size = body.getBytes(StandardCharsets.UTF_8).length;</span>
+<span class="fc" id="L70">        return new LogSnapshot(Ids.next(&quot;SNAP&quot;), server, path, size, contentHash,</span>
+                prevHash, chainHash, now, baseline, operatorId);
+    }
+
+    public static String computeChainHash(String serverId, String filePath, String contentHash,
+                                          String prevHash, Instant capturedAt) {
+<span class="fc" id="L76">        return HashUtils.chain(prevHash, serverId, filePath, contentHash,</span>
+<span class="fc" id="L77">                String.valueOf(capturedAt.toEpochMilli()));</span>
+    }
+
+    public boolean linksTo(LogSnapshot previous) {
+<span class="pc bpc" id="L81" title="1 of 4 branches missed.">        return previous != null &amp;&amp; prevHash.equals(previous.getChainHash());</span>
+    }
+
+    public String recomputeChainHash() {
+<span class="fc" id="L85">        return computeChainHash(serverId, filePath, contentHash, prevHash, capturedAt);</span>
+    }
+
+    public boolean chainHashValid() {
+<span class="fc" id="L89">        return recomputeChainHash().equals(chainHash);</span>
+    }
+
+<span class="fc" id="L92">    public boolean isBaseline() { return baseline; }</span>
+<span class="fc" id="L93">    public String getId() { return id; }</span>
+
+<span class="fc" id="L95">    public String getServerId() { return serverId; }</span>
+<span class="fc" id="L96">    public String getFilePath() { return filePath; }</span>
+
+<span class="fc" id="L98">    public long getFileSize() { return fileSize; }</span>
+<span class="fc" id="L99">    public String getContentHash() { return contentHash; }</span>
+
+<span class="fc" id="L101">    public String getPrevHash() { return prevHash; }</span>
+<span class="fc" id="L102">    public String getChainHash() { return chainHash; }</span>
+
+<span class="fc" id="L104">    public Instant getCapturedAt() { return capturedAt; }</span>
+<span class="fc" id="L105">    public String getOperatorId() { return operatorId; }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L109">        return &quot;LogSnapshot{&quot; + id + &quot;, &quot; + filePath + &quot;, &quot; + HashUtils.shortHash(contentHash) + '}';</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

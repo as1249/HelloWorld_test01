@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AlertType.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">AlertType.java</span></div><h1>AlertType.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+/**
+ * 告警类型。
+ *
+ * &lt;p&gt;编码用于报表与规则匹配，展示名用于界面。日志篡改类告警是本系统的
+ * 核心告警类型，其余为资源监控类告警。&lt;/p&gt;
+ */
+<span class="fc" id="L9">public enum AlertType {</span>
+
+<span class="fc" id="L11">    LOG_TAMPER(&quot;LOG&quot;, &quot;日志篡改&quot;),</span>
+<span class="fc" id="L12">    METRIC_CPU(&quot;CPU&quot;, &quot;CPU 使用率超限&quot;),</span>
+<span class="fc" id="L13">    METRIC_MEMORY(&quot;MEM&quot;, &quot;内存使用率超限&quot;),</span>
+<span class="fc" id="L14">    METRIC_DISK(&quot;DISK&quot;, &quot;磁盘使用率超限&quot;),</span>
+<span class="fc" id="L15">    AGENT_OFFLINE(&quot;AGENT&quot;, &quot;采集 Agent 离线&quot;),</span>
+<span class="fc" id="L16">    LOGIN_ANOMALY(&quot;AUTH&quot;, &quot;异常登录&quot;);</span>
+
+    private final String code;
+    private final String label;
+
+<span class="fc" id="L21">    AlertType(String code, String label) {</span>
+<span class="fc" id="L22">        this.code = code;</span>
+<span class="fc" id="L23">        this.label = label;</span>
+<span class="fc" id="L24">    }</span>
+
+<span class="nc" id="L26">    public String getCode() { return code; }</span>
+<span class="fc" id="L27">    public String getLabel() { return label; }</span>
+
+<span class="fc bfc" id="L29" title="All 6 branches covered.">    public boolean isMetric() { return this == METRIC_CPU || this == METRIC_MEMORY || this == METRIC_DISK; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

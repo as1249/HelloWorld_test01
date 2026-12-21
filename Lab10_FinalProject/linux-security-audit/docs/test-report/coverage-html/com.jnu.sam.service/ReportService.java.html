@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReportService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service</a> &gt; <span class="el_source">ReportService.java</span></div><h1>ReportService.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.common.Ids;
+import com.jnu.sam.common.TimeUtils;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertType;
+import com.jnu.sam.domain.AuditReport;
+import com.jnu.sam.domain.LogSnapshot;
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.repository.AlertRepository;
+import com.jnu.sam.repository.BlockRecordRepository;
+import com.jnu.sam.repository.LogSnapshotRepository;
+import com.jnu.sam.repository.ServerNodeRepository;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 审计报表服务。
+ *
+ * &lt;p&gt;按时间区间聚合告警、快照、阻断数据，输出控制台摘要、HTML 与 CSV。
+ * 报表同时校验哈希链完整性，把「当前日志是否可信」量化成完整性百分比。&lt;/p&gt;
+ */
+public class ReportService {
+
+<span class="fc" id="L41">    private static final Comparator&lt;LogSnapshot&gt; SNAPSHOT_TIME_ASC =</span>
+<span class="fc" id="L42">            new Comparator&lt;LogSnapshot&gt;() {</span>
+                @Override
+                public int compare(LogSnapshot left, LogSnapshot right) {
+<span class="fc" id="L45">                    int byTime = left.getCapturedAt().compareTo(right.getCapturedAt());</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">                    return byTime != 0 ? byTime : left.getId().compareTo(right.getId());</span>
+                }
+            };
+
+    private final AlertRepository alerts;
+    private final LogSnapshotRepository snapshots;
+    private final BlockRecordRepository blocks;
+    private final ServerNodeRepository servers;
+
+    public ReportService(AlertRepository alerts, LogSnapshotRepository snapshots,
+<span class="fc" id="L56">                         BlockRecordRepository blocks, ServerNodeRepository servers) {</span>
+<span class="fc" id="L57">        this.alerts = alerts;</span>
+<span class="fc" id="L58">        this.snapshots = snapshots;</span>
+<span class="fc" id="L59">        this.blocks = blocks;</span>
+<span class="fc" id="L60">        this.servers = servers;</span>
+<span class="fc" id="L61">    }</span>
+
+    public AuditReport generate(LocalDate from, LocalDate to) {
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">        LocalDate startDate = from == null ? LocalDate.now().minusDays(30) : from;</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        LocalDate endDate = to == null ? LocalDate.now() : to;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (startDate.isAfter(endDate)) {</span>
+<span class="fc" id="L67">            throw new BizException(ErrorCode.PARAM_INVALID, &quot;开始日期不能晚于结束日期&quot;);</span>
+        }
+<span class="fc" id="L69">        Instant start = TimeUtils.startOfDay(startDate);</span>
+<span class="fc" id="L70">        Instant end = TimeUtils.endOfDay(endDate);</span>
+<span class="fc" id="L71">        List&lt;Alert&gt; periodAlerts = alerts.findBetween(start, end);</span>
+
+<span class="fc" id="L73">        int open = 0;</span>
+<span class="fc" id="L74">        int critical = 0;</span>
+<span class="fc" id="L75">        int tamper = 0;</span>
+<span class="fc" id="L76">        long ackSeconds = 0L;</span>
+<span class="fc" id="L77">        int ackCount = 0;</span>
+<span class="fc" id="L78">        Map&lt;Severity, Integer&gt; severityCounts = new EnumMap&lt;Severity, Integer&gt;(Severity.class);</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        for (Severity severity : Severity.values()) {</span>
+<span class="fc" id="L80">            severityCounts.put(severity, Integer.valueOf(0));</span>
+        }
+<span class="fc" id="L82">        Map&lt;String, Integer&gt; serverCounts = new HashMap&lt;String, Integer&gt;();</span>
+
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        for (Alert alert : periodAlerts) {</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">            if (alert.isOpen()) {</span>
+<span class="fc" id="L86">                open++;</span>
+            }
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">            if (alert.getSeverity().atLeast(Severity.HIGH)) {</span>
+<span class="fc" id="L89">                critical++;</span>
+            }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (alert.getType() == AlertType.LOG_TAMPER) {</span>
+<span class="fc" id="L92">                tamper++;</span>
+            }
+<span class="fc" id="L94">            Integer current = severityCounts.get(alert.getSeverity());</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">            severityCounts.put(alert.getSeverity(), Integer.valueOf(current == null ? 1 : current + 1));</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            if (alert.getServerId() != null) {</span>
+<span class="fc" id="L97">                Integer count = serverCounts.get(alert.getServerId());</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">                serverCounts.put(alert.getServerId(), Integer.valueOf(count == null ? 1 : count + 1));</span>
+            }
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            if (alert.getAcknowledgedAt() != null) {</span>
+<span class="fc" id="L101">                ackSeconds += Duration.between(alert.getCreatedAt(), alert.getAcknowledgedAt()).getSeconds();</span>
+<span class="fc" id="L102">                ackCount++;</span>
+            }
+<span class="fc" id="L104">        }</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        double avgAck = ackCount == 0 ? 0D</span>
+<span class="fc" id="L106">                : Math.round(ackSeconds / 60.0D / ackCount * 10.0D) / 10.0D;</span>
+
+<span class="fc" id="L108">        int snapshotCount = (int) snapshots.count();</span>
+<span class="fc" id="L109">        int broken = countBrokenSnapshots();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        double integrity = snapshotCount == 0 ? 100D</span>
+<span class="fc" id="L111">                : Math.round((snapshotCount - broken) * 1000.0D / snapshotCount) / 10.0D;</span>
+
+<span class="fc" id="L113">        return new AuditReport(Ids.next(&quot;RPT&quot;), &quot;Linux 服务器安全审计报表&quot;,</span>
+<span class="fc" id="L114">                startDate, endDate, periodAlerts.size(), open, critical, tamper,</span>
+<span class="fc" id="L115">                blocks.countActive(), snapshotCount, broken, integrity, avgAck,</span>
+<span class="fc" id="L116">                topServers(serverCounts), severityCounts);</span>
+    }
+
+    public AuditReport generate(int days) {
+<span class="fc" id="L120">        LocalDate today = LocalDate.now();</span>
+<span class="fc" id="L121">        return generate(today.minusDays(Math.max(days, 1) - 1L), today);</span>
+    }
+
+    private int countBrokenSnapshots() {
+<span class="fc" id="L125">        Map&lt;String, List&lt;LogSnapshot&gt;&gt; groups = new HashMap&lt;String, List&lt;LogSnapshot&gt;&gt;();</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (LogSnapshot snapshot : snapshots.findAll()) {</span>
+<span class="fc" id="L127">            String key = snapshot.getServerId() + &quot;|&quot; + snapshot.getFilePath();</span>
+<span class="fc" id="L128">            List&lt;LogSnapshot&gt; chain = groups.get(key);</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            if (chain == null) {</span>
+<span class="fc" id="L130">                chain = new ArrayList&lt;LogSnapshot&gt;();</span>
+<span class="fc" id="L131">                groups.put(key, chain);</span>
+            }
+<span class="fc" id="L133">            chain.add(snapshot);</span>
+<span class="fc" id="L134">        }</span>
+<span class="fc" id="L135">        int broken = 0;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        for (List&lt;LogSnapshot&gt; chain : groups.values()) {</span>
+<span class="fc" id="L137">            Collections.sort(chain, SNAPSHOT_TIME_ASC);</span>
+<span class="fc" id="L138">            LogSnapshot first = chain.get(0);</span>
+<span class="pc bpc" id="L139" title="1 of 4 branches missed.">            if (!first.isBaseline() || !LogSnapshot.GENESIS.equals(first.getPrevHash())</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                    || !first.chainHashValid()) {</span>
+<span class="fc" id="L141">                broken += chain.size();</span>
+<span class="fc" id="L142">                continue;</span>
+            }
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            for (int i = 1; i &lt; chain.size(); i++) {</span>
+<span class="fc" id="L145">                LogSnapshot current = chain.get(i);</span>
+<span class="pc bpc" id="L146" title="2 of 4 branches missed.">                if (!current.linksTo(chain.get(i - 1)) || !current.chainHashValid()) {</span>
+<span class="nc" id="L147">                    broken++;</span>
+                }
+            }
+<span class="fc" id="L150">        }</span>
+<span class="fc" id="L151">        return broken;</span>
+    }
+
+    private List&lt;String&gt; topServers(Map&lt;String, Integer&gt; serverCounts) {
+<span class="fc" id="L155">        List&lt;Map.Entry&lt;String, Integer&gt;&gt; entries =</span>
+<span class="fc" id="L156">                new ArrayList&lt;Map.Entry&lt;String, Integer&gt;&gt;(serverCounts.entrySet());</span>
+<span class="fc" id="L157">        Collections.sort(entries, new Comparator&lt;Map.Entry&lt;String, Integer&gt;&gt;() {</span>
+            @Override
+            public int compare(Map.Entry&lt;String, Integer&gt; left, Map.Entry&lt;String, Integer&gt; right) {
+<span class="nc" id="L160">                return right.getValue().compareTo(left.getValue());</span>
+            }
+        });
+<span class="fc" id="L163">        List&lt;String&gt; result = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L164" title="1 of 4 branches missed.">        for (int i = 0; i &lt; entries.size() &amp;&amp; i &lt; 3; i++) {</span>
+<span class="fc" id="L165">            Map.Entry&lt;String, Integer&gt; entry = entries.get(i);</span>
+<span class="fc" id="L166">            ServerNode node = servers.findById(entry.getKey()).orElse(null);</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">            String name = node == null ? entry.getKey() : node.getHostname();</span>
+<span class="fc" id="L168">            result.add(name + &quot;(&quot; + entry.getValue() + &quot;)&quot;);</span>
+        }
+<span class="fc" id="L170">        return result;</span>
+    }
+
+    public String toHtml(AuditReport report) {
+<span class="fc" id="L174">        StringBuilder html = new StringBuilder(4096);</span>
+<span class="fc" id="L175">        html.append(&quot;&lt;!DOCTYPE html&gt;&lt;html lang=\&quot;zh-CN\&quot;&gt;&lt;head&gt;&lt;meta charset=\&quot;UTF-8\&quot;&gt;&quot;);</span>
+<span class="fc" id="L176">        html.append(&quot;&lt;title&gt;&quot;).append(escape(report.getTitle())).append(&quot;&lt;/title&gt;&quot;);</span>
+<span class="fc" id="L177">        html.append(&quot;&lt;style&gt;body{font-family:'Microsoft YaHei',sans-serif;margin:40px;color:#1f2d3d;}&quot;)</span>
+<span class="fc" id="L178">                .append(&quot;h1{font-size:24px;border-bottom:3px solid #2f5d9e;padding-bottom:10px;}&quot;)</span>
+<span class="fc" id="L179">                .append(&quot;h2{font-size:18px;margin-top:28px;color:#2f5d9e;}&quot;)</span>
+<span class="fc" id="L180">                .append(&quot;table{border-collapse:collapse;width:100%;margin-top:12px;}&quot;)</span>
+<span class="fc" id="L181">                .append(&quot;th,td{border:1px solid #d5dfec;padding:8px 12px;text-align:left;}&quot;)</span>
+<span class="fc" id="L182">                .append(&quot;th{background:#eef4fb;width:38%;}&quot;)</span>
+<span class="fc" id="L183">                .append(&quot;.meta{color:#64748b;font-size:13px;}&quot;)</span>
+<span class="fc" id="L184">                .append(&quot;.note{margin-top:32px;color:#64748b;font-size:12px;}&quot;)</span>
+<span class="fc" id="L185">                .append(&quot;&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&quot;);</span>
+<span class="fc" id="L186">        html.append(&quot;&lt;h1&gt;&quot;).append(escape(report.getTitle())).append(&quot;&lt;/h1&gt;&quot;);</span>
+<span class="fc" id="L187">        html.append(&quot;&lt;p class=\&quot;meta\&quot;&gt;报表编号：&quot;).append(report.getId())</span>
+<span class="fc" id="L188">                .append(&quot; &amp;nbsp;|&amp;nbsp; 统计周期：&quot;).append(report.getPeriodStart())</span>
+<span class="fc" id="L189">                .append(&quot; ~ &quot;).append(report.getPeriodEnd())</span>
+<span class="fc" id="L190">                .append(&quot; &amp;nbsp;|&amp;nbsp; 生成时间：&quot;).append(TimeUtils.format(report.getGeneratedAt()))</span>
+<span class="fc" id="L191">                .append(&quot;&lt;/p&gt;&quot;);</span>
+
+<span class="fc" id="L193">        html.append(&quot;&lt;h2&gt;核心指标&lt;/h2&gt;&lt;table&gt;&quot;);</span>
+<span class="fc" id="L194">        row(html, &quot;告警总数&quot;, String.valueOf(report.getTotalAlerts()));</span>
+<span class="fc" id="L195">        row(html, &quot;未闭环告警&quot;, String.valueOf(report.getOpenAlerts()));</span>
+<span class="fc" id="L196">        row(html, &quot;高危及以上告警&quot;, String.valueOf(report.getCriticalAlerts()));</span>
+<span class="fc" id="L197">        row(html, &quot;日志篡改告警&quot;, String.valueOf(report.getTamperAlerts()));</span>
+<span class="fc" id="L198">        row(html, &quot;当前阻断 IP&quot;, String.valueOf(report.getBlockedIps()));</span>
+<span class="fc" id="L199">        row(html, &quot;日志快照总数&quot;, String.valueOf(report.getSnapshotCount()));</span>
+<span class="fc" id="L200">        row(html, &quot;哈希链断裂快照&quot;, String.valueOf(report.getChainBroken()));</span>
+<span class="fc" id="L201">        row(html, &quot;日志完整性&quot;, String.format(&quot;%.1f%%&quot;, report.getIntegrityRate()));</span>
+<span class="fc" id="L202">        row(html, &quot;平均确认耗时&quot;, String.format(&quot;%.1f 分钟&quot;, report.getAvgAckMinutes()));</span>
+<span class="fc" id="L203">        html.append(&quot;&lt;/table&gt;&quot;);</span>
+
+<span class="fc" id="L205">        html.append(&quot;&lt;h2&gt;告警级别分布&lt;/h2&gt;&lt;table&gt;&lt;tr&gt;&lt;th&gt;级别&lt;/th&gt;&lt;th&gt;数量&lt;/th&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        for (Severity severity : Severity.values()) {</span>
+<span class="fc" id="L207">            Integer count = report.getSeverityCounts().get(severity);</span>
+<span class="fc" id="L208">            html.append(&quot;&lt;tr&gt;&lt;td&gt;&quot;).append(severity.getLabel()).append(&quot;&lt;/td&gt;&lt;td&gt;&quot;)</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">                    .append(count == null ? 0 : count).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+        }
+<span class="fc" id="L211">        html.append(&quot;&lt;/table&gt;&quot;);</span>
+
+<span class="fc" id="L213">        html.append(&quot;&lt;h2&gt;告警最多的节点&lt;/h2&gt;&quot;);</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        if (report.getTopServers().isEmpty()) {</span>
+<span class="fc" id="L215">            html.append(&quot;&lt;p&gt;本期无告警记录。&lt;/p&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L217">            html.append(&quot;&lt;ul&gt;&quot;);</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">            for (String server : report.getTopServers()) {</span>
+<span class="fc" id="L219">                html.append(&quot;&lt;li&gt;&quot;).append(escape(server)).append(&quot;&lt;/li&gt;&quot;);</span>
+<span class="fc" id="L220">            }</span>
+<span class="fc" id="L221">            html.append(&quot;&lt;/ul&gt;&quot;);</span>
+        }
+<span class="fc" id="L223">        html.append(&quot;&lt;p class=\&quot;note\&quot;&gt;本报表由 Linux 服务器安全监控与审计平台自动生成，&quot;)</span>
+<span class="fc" id="L224">                .append(&quot;哈希完整性基于 SHA-256 链式校验。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;&quot;);</span>
+<span class="fc" id="L225">        return html.toString();</span>
+    }
+
+    private void row(StringBuilder html, String key, String value) {
+<span class="fc" id="L229">        html.append(&quot;&lt;tr&gt;&lt;th&gt;&quot;).append(key).append(&quot;&lt;/th&gt;&lt;td&gt;&quot;).append(value).append(&quot;&lt;/td&gt;&lt;/tr&gt;&quot;);</span>
+<span class="fc" id="L230">    }</span>
+
+    public String toCsv(AuditReport report) {
+<span class="fc" id="L233">        StringBuilder csv = new StringBuilder(&quot;\uFEFF&quot;);</span>
+<span class="fc" id="L234">        csv.append(&quot;指标,数值\n&quot;);</span>
+<span class="fc" id="L235">        csv.append(&quot;报表编号,&quot;).append(report.getId()).append('\n');</span>
+<span class="fc" id="L236">        csv.append(&quot;统计周期,&quot;).append(report.getPeriodStart()).append(&quot; ~ &quot;)</span>
+<span class="fc" id="L237">                .append(report.getPeriodEnd()).append('\n');</span>
+<span class="fc" id="L238">        csv.append(&quot;告警总数,&quot;).append(report.getTotalAlerts()).append('\n');</span>
+<span class="fc" id="L239">        csv.append(&quot;未闭环告警,&quot;).append(report.getOpenAlerts()).append('\n');</span>
+<span class="fc" id="L240">        csv.append(&quot;高危告警,&quot;).append(report.getCriticalAlerts()).append('\n');</span>
+<span class="fc" id="L241">        csv.append(&quot;日志篡改告警,&quot;).append(report.getTamperAlerts()).append('\n');</span>
+<span class="fc" id="L242">        csv.append(&quot;阻断IP数,&quot;).append(report.getBlockedIps()).append('\n');</span>
+<span class="fc" id="L243">        csv.append(&quot;快照总数,&quot;).append(report.getSnapshotCount()).append('\n');</span>
+<span class="fc" id="L244">        csv.append(&quot;链断裂数,&quot;).append(report.getChainBroken()).append('\n');</span>
+<span class="fc" id="L245">        csv.append(&quot;完整性(%),&quot;).append(report.getIntegrityRate()).append('\n');</span>
+<span class="fc" id="L246">        csv.append(&quot;平均确认耗时(分钟),&quot;).append(report.getAvgAckMinutes()).append('\n');</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (Severity severity : Severity.values()) {</span>
+<span class="fc" id="L248">            Integer count = report.getSeverityCounts().get(severity);</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">            csv.append(severity.getLabel()).append(&quot;告警,&quot;).append(count == null ? 0 : count).append('\n');</span>
+        }
+<span class="fc" id="L251">        return csv.toString();</span>
+    }
+
+    public List&lt;Path&gt; export(AuditReport report, Path directory) throws IOException {
+<span class="fc" id="L255">        Files.createDirectories(directory);</span>
+<span class="fc" id="L256">        String base = &quot;audit-report-&quot; + report.getPeriodStart() + &quot;_&quot; + report.getPeriodEnd();</span>
+<span class="fc" id="L257">        Path html = directory.resolve(base + &quot;.html&quot;);</span>
+<span class="fc" id="L258">        Path csv = directory.resolve(base + &quot;.csv&quot;);</span>
+<span class="fc" id="L259">        Files.write(html, toHtml(report).getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L260">        Files.write(csv, toCsv(report).getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L261">        List&lt;Path&gt; paths = new ArrayList&lt;Path&gt;();</span>
+<span class="fc" id="L262">        paths.add(html);</span>
+<span class="fc" id="L263">        paths.add(csv);</span>
+<span class="fc" id="L264">        return paths;</span>
+    }
+
+    private String escape(String text) {
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L269">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L271">        return text.replace(&quot;&amp;&quot;, &quot;&amp;amp;&quot;).replace(&quot;&lt;&quot;, &quot;&amp;lt;&quot;)</span>
+<span class="fc" id="L272">                .replace(&quot;&gt;&quot;, &quot;&amp;gt;&quot;).replace(&quot;\&quot;&quot;, &quot;&amp;quot;&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

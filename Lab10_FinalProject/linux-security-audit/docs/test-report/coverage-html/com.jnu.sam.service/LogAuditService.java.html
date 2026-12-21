@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogAuditService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service</a> &gt; <span class="el_source">LogAuditService.java</span></div><h1>LogAuditService.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertType;
+import com.jnu.sam.domain.AuditVerifyResult;
+import com.jnu.sam.domain.LogSnapshot;
+import com.jnu.sam.domain.OperationLog;
+import com.jnu.sam.domain.Permission;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.domain.TamperAlert;
+import com.jnu.sam.repository.LogSnapshotRepository;
+import com.jnu.sam.repository.OperationLogRepository;
+import com.jnu.sam.repository.ServerNodeRepository;
+import com.jnu.sam.util.HashUtils;
+
+import java.util.List;
+
+/**
+ * 日志审计服务（系统核心模块）。
+ *
+ * &lt;p&gt;提供三项能力：
+ * &lt;ol&gt;
+ *   &lt;li&gt;为日志文件建立基线快照，记录内容摘要与链哈希；&lt;/li&gt;
+ *   &lt;li&gt;校验当前日志内容，识别篡改并生成 {@link TamperAlert}；&lt;/li&gt;
+ *   &lt;li&gt;校验整条哈希链，识别历史快照被删除或重排的情况。&lt;/li&gt;
+ * &lt;/ol&gt;
+ * 该服务对应用例图中的「初始化哈希基线」「自动校验日志完整性」
+ * 「计算哈希指纹」「推送篡改告警通知」等用例。&lt;/p&gt;
+ */
+public class LogAuditService {
+
+    private final LogSnapshotRepository snapshots;
+    private final ServerNodeRepository servers;
+    private final AlertService alertService;
+    private final OperationLogRepository operationLogs;
+
+    public LogAuditService(LogSnapshotRepository snapshots, ServerNodeRepository servers,
+<span class="fc" id="L43">                           AlertService alertService, OperationLogRepository operationLogs) {</span>
+<span class="fc" id="L44">        this.snapshots = snapshots;</span>
+<span class="fc" id="L45">        this.servers = servers;</span>
+<span class="fc" id="L46">        this.alertService = alertService;</span>
+<span class="fc" id="L47">        this.operationLogs = operationLogs;</span>
+<span class="fc" id="L48">    }</span>
+
+    public LogSnapshot initBaseline(String serverId, String filePath, String content, SysUser operator) {
+<span class="fc" id="L51">        AuthService.checkPermission(operator, Permission.LOG_AUDIT);</span>
+<span class="fc" id="L52">        ServerNode node = requireServer(serverId);</span>
+<span class="fc" id="L53">        String path = Checks.requireText(filePath, &quot;日志文件路径&quot;);</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (snapshots.findLatestBaseline(node.getId(), path).isPresent()) {</span>
+<span class="fc" id="L55">            throw new BizException(ErrorCode.CONFLICT,</span>
+                    &quot;该文件已存在基线，请直接执行完整性校验：&quot; + path);
+        }
+<span class="fc" id="L58">        LogSnapshot snapshot = LogSnapshot.createBaseline(node.getId(), path, content, operator.getId());</span>
+<span class="fc" id="L59">        snapshots.save(snapshot);</span>
+<span class="fc" id="L60">        operationLogs.save(OperationLog.of(operator, &quot;INIT_LOG_BASELINE&quot;, &quot;LOG_SNAPSHOT&quot;,</span>
+<span class="fc" id="L61">                snapshot.getId(), &quot;为 &quot; + node.getHostname() + &quot; 的 &quot; + path + &quot; 建立基线&quot;));</span>
+<span class="fc" id="L62">        return snapshot;</span>
+    }
+
+    public AuditVerifyResult verify(String serverId, String filePath, String currentContent) {
+<span class="fc" id="L66">        ServerNode node = requireServer(serverId);</span>
+<span class="fc" id="L67">        String path = Checks.requireText(filePath, &quot;日志文件路径&quot;);</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">        String body = currentContent == null ? &quot;&quot; : currentContent;</span>
+<span class="fc" id="L69">        LogSnapshot baseline = snapshots.findLatestBaseline(node.getId(), path)</span>
+<span class="fc" id="L70">                .orElseThrow(() -&gt; new BizException(ErrorCode.NOT_FOUND,</span>
+                        &quot;尚未建立基线：&quot; + path));
+<span class="fc" id="L72">        String actualHash = HashUtils.sha256(body);</span>
+<span class="fc" id="L73">        boolean chainValid = verifyChain(node.getId(), path);</span>
+
+<span class="fc" id="L75">        LogSnapshot latest = snapshots.findLatest(node.getId(), path).orElse(baseline);</span>
+<span class="fc" id="L76">        LogSnapshot capture = LogSnapshot.createCapture(node.getId(), path, body, latest, &quot;SYSTEM&quot;);</span>
+<span class="fc" id="L77">        snapshots.save(capture);</span>
+
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (!baseline.getContentHash().equals(actualHash)) {</span>
+<span class="fc" id="L80">            TamperAlert alert = TamperAlert.create(node.getId(), node.getIp(), path,</span>
+<span class="fc" id="L81">                    baseline.getContentHash(), actualHash, baseline.getId(), Severity.CRITICAL);</span>
+<span class="fc" id="L82">            alertService.raise(alert);</span>
+<span class="fc" id="L83">            operationLogs.save(OperationLog.system(&quot;LOG_TAMPER_DETECTED&quot;,</span>
+<span class="fc" id="L84">                    String.format(&quot;节点 %s 的文件 %s 校验失败，期望 %s，实际 %s&quot;,</span>
+<span class="fc" id="L85">                            node.getEndpoint(), path,</span>
+<span class="fc" id="L86">                            HashUtils.shortHash(baseline.getContentHash()),</span>
+<span class="fc" id="L87">                            HashUtils.shortHash(actualHash))));</span>
+<span class="fc" id="L88">            return AuditVerifyResult.tampered(node.getId(), path,</span>
+<span class="fc" id="L89">                    baseline.getContentHash(), actualHash, alert.getId());</span>
+        }
+
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (!chainValid) {</span>
+<span class="fc" id="L93">            Alert alert = Alert.create(AlertType.LOG_TAMPER, Severity.CRITICAL, node.getId(),</span>
+<span class="fc" id="L94">                    node.getIp(), &quot;日志哈希链校验失败&quot;,</span>
+                    &quot;文件 &quot; + path + &quot; 的内容摘要与基线一致，但历史快照链断裂，可能存在删除或重排快照的行为。&quot;);
+<span class="fc" id="L96">            alertService.raise(alert);</span>
+<span class="fc" id="L97">            operationLogs.save(OperationLog.system(&quot;LOG_CHAIN_BROKEN&quot;,</span>
+<span class="fc" id="L98">                    &quot;节点 &quot; + node.getEndpoint() + &quot; 的文件 &quot; + path + &quot; 哈希链校验失败&quot;));</span>
+<span class="fc" id="L99">            return AuditVerifyResult.chainBroken(node.getId(), path,</span>
+<span class="fc" id="L100">                    baseline.getContentHash(), actualHash, alert.getId());</span>
+        }
+
+<span class="fc" id="L103">        return AuditVerifyResult.consistent(node.getId(), path,</span>
+<span class="fc" id="L104">                baseline.getContentHash(), actualHash, true);</span>
+    }
+
+    public boolean verifyChain(String serverId, String filePath) {
+<span class="fc" id="L108">        List&lt;LogSnapshot&gt; chain = snapshots.findChain(serverId, filePath);</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (chain.isEmpty()) {</span>
+<span class="nc" id="L110">            return true;</span>
+        }
+<span class="fc" id="L112">        LogSnapshot first = chain.get(0);</span>
+<span class="pc bpc" id="L113" title="2 of 4 branches missed.">        if (!first.isBaseline() || !LogSnapshot.GENESIS.equals(first.getPrevHash())</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">                || !first.chainHashValid()) {</span>
+<span class="nc" id="L115">            return false;</span>
+        }
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int i = 1; i &lt; chain.size(); i++) {</span>
+<span class="fc" id="L118">            LogSnapshot previous = chain.get(i - 1);</span>
+<span class="fc" id="L119">            LogSnapshot current = chain.get(i);</span>
+<span class="pc bpc" id="L120" title="1 of 4 branches missed.">            if (!current.linksTo(previous) || !current.chainHashValid()) {</span>
+<span class="fc" id="L121">                return false;</span>
+            }
+        }
+<span class="fc" id="L124">        return true;</span>
+    }
+
+    public List&lt;LogSnapshot&gt; history(String serverId, String filePath) {
+<span class="fc" id="L128">        return snapshots.findChain(serverId, filePath);</span>
+    }
+
+    public List&lt;String&gt; auditedFiles(String serverId) {
+<span class="fc" id="L132">        return snapshots.listAuditedFiles(serverId);</span>
+    }
+
+    public List&lt;LogSnapshot&gt; allSnapshots() {
+<span class="nc" id="L136">        return snapshots.findAll();</span>
+    }
+
+    public int countSnapshots() {
+<span class="fc" id="L140">        return (int) snapshots.count();</span>
+    }
+
+    public LogSnapshot requireBaseline(String serverId, String filePath) {
+<span class="pc" id="L144">        return snapshots.findLatestBaseline(serverId, filePath)</span>
+<span class="pc" id="L145">                .orElseThrow(() -&gt; new BizException(ErrorCode.NOT_FOUND,</span>
+                        &quot;尚未建立基线：&quot; + filePath));
+    }
+
+    private ServerNode requireServer(String serverId) {
+<span class="fc" id="L150">        return servers.findById(Checks.requireText(serverId, &quot;服务器 ID&quot;))</span>
+<span class="fc" id="L151">                .orElseThrow(() -&gt; new BizException(ErrorCode.NOT_FOUND,</span>
+                        &quot;服务器节点不存在：&quot; + serverId));
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

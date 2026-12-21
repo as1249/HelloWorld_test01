@@ -1,0 +1,9 @@
+out/
+output/
+*.class
+*.log
+.idea/
+*.iml
+.vscode/
+
+build/

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HashUtils.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.util</a> &gt; <span class="el_source">HashUtils.java</span></div><h1>HashUtils.java</h1><pre class="source lang-java linenums">package com.jnu.sam.util;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+
+/**
+ * 哈希与摘要工具。
+ *
+ * &lt;p&gt;日志防篡改是本系统的核心能力：每个日志文件在采集时计算 SHA-256 摘要，
+ * 并把「上一条记录的链哈希」一并纳入计算，形成可验证的哈希链。
+ * 攻击者即使修改了历史文件，也无法在不知道前序链值的情况下伪造整条链。&lt;/p&gt;
+ */
+public final class HashUtils {
+
+<span class="fc" id="L20">    private static final char[] HEX = &quot;0123456789abcdef&quot;.toCharArray();</span>
+<span class="fc" id="L21">    private static final SecureRandom RANDOM = new SecureRandom();</span>
+
+    private HashUtils() {
+    }
+
+    public static String sha256(String text) {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (text == null) {</span>
+<span class="fc" id="L28">            text = &quot;&quot;;</span>
+        }
+<span class="fc" id="L30">        return sha256(text.getBytes(StandardCharsets.UTF_8));</span>
+    }
+
+    public static String sha256(byte[] data) {
+        try {
+<span class="fc" id="L35">            MessageDigest digest = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">            return toHex(digest.digest(data == null ? new byte[0] : data));</span>
+<span class="nc" id="L37">        } catch (NoSuchAlgorithmException e) {</span>
+<span class="nc" id="L38">            throw new IllegalStateException(&quot;当前 JVM 不支持 SHA-256&quot;, e);</span>
+        }
+    }
+
+    public static String sha256File(Path path) throws IOException {
+<span class="fc" id="L43">        byte[] content = Files.readAllBytes(path);</span>
+<span class="fc" id="L44">        return sha256(content);</span>
+    }
+
+    public static String chain(String prevHash, String... parts) {
+<span class="fc" id="L48">        StringBuilder buffer = new StringBuilder();</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        buffer.append(prevHash == null ? &quot;GENESIS&quot; : prevHash);</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        for (String part : parts) {</span>
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">            buffer.append('|').append(part == null ? &quot;&quot; : part);</span>
+        }
+<span class="fc" id="L53">        return sha256(buffer.toString());</span>
+    }
+
+    public static String shortHash(String hash) {
+<span class="fc bfc" id="L57" title="All 4 branches covered.">        if (hash == null || hash.isEmpty()) {</span>
+<span class="fc" id="L58">            return &quot;-&quot;;</span>
+        }
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        return hash.length() &lt;= 16 ? hash : hash.substring(0, 16);</span>
+    }
+
+    public static String randomHex(int byteLength) {
+<span class="fc" id="L64">        byte[] bytes = new byte[byteLength];</span>
+<span class="fc" id="L65">        RANDOM.nextBytes(bytes);</span>
+<span class="fc" id="L66">        return toHex(bytes);</span>
+    }
+
+    private static String toHex(byte[] bytes) {
+<span class="fc" id="L70">        char[] chars = new char[bytes.length * 2];</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (int i = 0; i &lt; bytes.length; i++) {</span>
+<span class="fc" id="L72">            int value = bytes[i] &amp; 0xFF;</span>
+<span class="fc" id="L73">            chars[i * 2] = HEX[value &gt;&gt;&gt; 4];</span>
+<span class="fc" id="L74">            chars[i * 2 + 1] = HEX[value &amp; 0x0F];</span>
+        }
+<span class="fc" id="L76">        return new String(chars);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

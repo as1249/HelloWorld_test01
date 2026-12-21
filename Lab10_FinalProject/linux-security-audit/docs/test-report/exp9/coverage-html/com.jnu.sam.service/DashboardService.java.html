@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DashboardService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service</a> &gt; <span class="el_source">DashboardService.java</span></div><h1>DashboardService.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service;
+
+import com.jnu.sam.common.TimeUtils;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.AlertType;
+import com.jnu.sam.domain.ServerNode;
+import com.jnu.sam.domain.ServerStatus;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.repository.AlertRepository;
+import com.jnu.sam.repository.BlockRecordRepository;
+import com.jnu.sam.repository.OperationLogRepository;
+import com.jnu.sam.repository.ServerNodeRepository;
+
+import java.util.List;
+
+/**
+ * 安全运营看板。
+ *
+ * &lt;p&gt;聚合节点在线率、告警态势、阻断数量与最近告警，输出为文本看板，
+ * 供控制台首页展示；接入 Web 后可复用同一套统计逻辑渲染图表。&lt;/p&gt;
+ */
+public class DashboardService {
+
+    private final ServerNodeRepository servers;
+    private final AlertRepository alerts;
+    private final BlockRecordRepository blocks;
+    private final OperationLogRepository operationLogs;
+
+    public DashboardService(ServerNodeRepository servers, AlertRepository alerts,
+<span class="fc" id="L30">                            BlockRecordRepository blocks, OperationLogRepository operationLogs) {</span>
+<span class="fc" id="L31">        this.servers = servers;</span>
+<span class="fc" id="L32">        this.alerts = alerts;</span>
+<span class="fc" id="L33">        this.blocks = blocks;</span>
+<span class="fc" id="L34">        this.operationLogs = operationLogs;</span>
+<span class="fc" id="L35">    }</span>
+
+    public String render() {
+<span class="fc" id="L38">        StringBuilder buffer = new StringBuilder();</span>
+<span class="fc" id="L39">        long totalServers = servers.count();</span>
+<span class="fc" id="L40">        long online = servers.countByStatus(ServerStatus.ONLINE);</span>
+<span class="fc" id="L41">        long offline = servers.countByStatus(ServerStatus.OFFLINE);</span>
+
+<span class="fc" id="L43">        int openAlerts = alerts.countOpen();</span>
+<span class="fc" id="L44">        int criticalOpen = 0;</span>
+<span class="fc" id="L45">        int tamperOpen = 0;</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        for (Alert alert : alerts.findAll()) {</span>
+<span class="pc bpc" id="L47" title="1 of 2 branches missed.">            if (!alert.isOpen()) {</span>
+<span class="nc" id="L48">                continue;</span>
+            }
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            if (alert.getSeverity() == Severity.CRITICAL) {</span>
+<span class="fc" id="L51">                criticalOpen++;</span>
+            }
+<span class="fc bfc" id="L53" title="All 2 branches covered.">            if (alert.getType() == AlertType.LOG_TAMPER) {</span>
+<span class="fc" id="L54">                tamperOpen++;</span>
+            }
+<span class="fc" id="L56">        }</span>
+
+<span class="fc" id="L58">        buffer.append(&quot;================ 安全运营看板 ================\n&quot;);</span>
+<span class="fc" id="L59">        buffer.append(String.format(&quot;监控节点：%d 个（在线 %d / 离线 %d）%n&quot;, totalServers, online, offline));</span>
+<span class="fc" id="L60">        buffer.append(String.format(&quot;未闭环告警：%d 条（严重 %d / 日志篡改 %d）%n&quot;,</span>
+<span class="fc" id="L61">                openAlerts, criticalOpen, tamperOpen));</span>
+<span class="fc" id="L62">        buffer.append(String.format(&quot;累计告警：%d 条，累计操作审计：%d 条%n&quot;,</span>
+<span class="fc" id="L63">                alerts.count(), operationLogs.count()));</span>
+<span class="fc" id="L64">        buffer.append(String.format(&quot;当前阻断 IP：%d 个%n&quot;, blocks.countActive()));</span>
+<span class="fc" id="L65">        buffer.append(&quot;----------------------------------------------\n&quot;);</span>
+<span class="fc" id="L66">        buffer.append(&quot;最近告警：\n&quot;);</span>
+
+<span class="fc" id="L68">        List&lt;Alert&gt; recent = alerts.findRecent(5);</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (recent.isEmpty()) {</span>
+<span class="fc" id="L70">            buffer.append(&quot;  （暂无告警）\n&quot;);</span>
+        } else {
+<span class="fc bfc" id="L72" title="All 2 branches covered.">            for (Alert alert : recent) {</span>
+<span class="fc" id="L73">                String serverName = alert.getServerId();</span>
+<span class="fc" id="L74">                ServerNode node = servers.findById(alert.getServerId()).orElse(null);</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">                if (node != null) {</span>
+<span class="fc" id="L76">                    serverName = node.getHostname();</span>
+                }
+<span class="fc" id="L78">                buffer.append(String.format(&quot;  [%s] %s | %s | %s | %s%n&quot;,</span>
+<span class="fc" id="L79">                        alert.getSeverity().getLabel(),</span>
+<span class="fc" id="L80">                        TimeUtils.format(alert.getCreatedAt()),</span>
+                        serverName,
+<span class="fc" id="L82">                        alert.getType().getLabel(),</span>
+<span class="fc" id="L83">                        alert.getStatus().getLabel()));</span>
+<span class="fc" id="L84">            }</span>
+        }
+<span class="fc" id="L86">        buffer.append(&quot;==============================================&quot;);</span>
+<span class="fc" id="L87">        return buffer.toString();</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

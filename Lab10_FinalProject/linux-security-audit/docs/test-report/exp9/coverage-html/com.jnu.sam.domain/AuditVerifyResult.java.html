@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuditVerifyResult.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">AuditVerifyResult.java</span></div><h1>AuditVerifyResult.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import java.time.Instant;
+
+/**
+ * 日志完整性校验结果。
+ *
+ * &lt;p&gt;一次校验可能得到三种结论：一致、内容被篡改、哈希链断裂。
+ * 服务层根据结论决定是否生成 {@link TamperAlert}。&lt;/p&gt;
+ */
+public class AuditVerifyResult {
+
+    private final String serverId;
+    private final String filePath;
+    private final String expectedHash;
+    private final String actualHash;
+    private final String alertId;
+    private final String message;
+    private final boolean consistent;
+    private final boolean chainValid;
+    private final Instant verifiedAt;
+
+    private AuditVerifyResult(String serverId, String filePath, String expectedHash,
+                              String actualHash, String alertId, String message,
+<span class="fc" id="L25">                              boolean consistent, boolean chainValid) {</span>
+<span class="fc" id="L26">        this.serverId = serverId;</span>
+<span class="fc" id="L27">        this.filePath = filePath;</span>
+<span class="fc" id="L28">        this.expectedHash = expectedHash;</span>
+<span class="fc" id="L29">        this.actualHash = actualHash;</span>
+<span class="fc" id="L30">        this.alertId = alertId;</span>
+<span class="fc" id="L31">        this.message = message;</span>
+<span class="fc" id="L32">        this.consistent = consistent;</span>
+<span class="fc" id="L33">        this.chainValid = chainValid;</span>
+<span class="fc" id="L34">        this.verifiedAt = Instant.now();</span>
+<span class="fc" id="L35">    }</span>
+
+    public static AuditVerifyResult consistent(String serverId, String filePath,
+                                               String expectedHash, String actualHash,
+                                               boolean chainValid) {
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">        String message = chainValid</span>
+<span class="fc" id="L41">                ? &quot;校验通过：日志内容与基线一致，哈希链完整&quot;</span>
+<span class="pc" id="L42">                : &quot;内容摘要一致，但哈希链校验失败，请检查快照是否被删除或重排&quot;;</span>
+<span class="fc" id="L43">        return new AuditVerifyResult(serverId, filePath, expectedHash, actualHash,</span>
+                null, message, true, chainValid);
+    }
+
+    public static AuditVerifyResult tampered(String serverId, String filePath,
+                                             String expectedHash, String actualHash,
+                                             String alertId) {
+<span class="fc" id="L50">        return new AuditVerifyResult(serverId, filePath, expectedHash, actualHash,</span>
+                alertId, &quot;告警：日志内容已被篡改，已生成告警 &quot; + alertId, false, true);
+    }
+
+    public static AuditVerifyResult chainBroken(String serverId, String filePath,
+                                                String expectedHash, String actualHash,
+                                                String alertId) {
+<span class="fc" id="L57">        return new AuditVerifyResult(serverId, filePath, expectedHash, actualHash,</span>
+                alertId, &quot;严重：哈希链断裂，历史快照可能被删除或篡改&quot;, true, false);
+    }
+
+<span class="nc" id="L61">    public String getServerId() { return serverId; }</span>
+<span class="nc" id="L62">    public String getFilePath() { return filePath; }</span>
+
+<span class="fc" id="L64">    public String getExpectedHash() { return expectedHash; }</span>
+<span class="fc" id="L65">    public String getActualHash() { return actualHash; }</span>
+
+<span class="fc" id="L67">    public String getAlertId() { return alertId; }</span>
+<span class="nc" id="L68">    public String getMessage() { return message; }</span>
+
+<span class="fc" id="L70">    public boolean isConsistent() { return consistent; }</span>
+<span class="fc" id="L71">    public boolean isChainValid() { return chainValid; }</span>
+
+<span class="nc" id="L73">    public Instant getVerifiedAt() { return verifiedAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

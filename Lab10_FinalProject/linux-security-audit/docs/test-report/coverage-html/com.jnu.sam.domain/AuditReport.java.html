@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuditReport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">AuditReport.java</span></div><h1>AuditReport.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 审计报表数据对象。
+ *
+ * &lt;p&gt;由报表服务在指定时间区间内聚合告警、日志快照、阻断记录后生成，
+ * 具体渲染为 HTML / CSV 的逻辑放在服务层，本对象只承载数据。&lt;/p&gt;
+ */
+public class AuditReport {
+
+    private final String id;
+    private final String title;
+    private final LocalDate periodStart;
+    private final LocalDate periodEnd;
+    private final Instant generatedAt;
+    private final int totalAlerts;
+    private final int openAlerts;
+    private final int criticalAlerts;
+    private final int tamperAlerts;
+    private final int blockedIps;
+    private final int snapshotCount;
+    private final int chainBroken;
+    private final double integrityRate;
+    private final double avgAckMinutes;
+    private final List&lt;String&gt; topServers;
+    private final Map&lt;Severity, Integer&gt; severityCounts;
+
+    public AuditReport(String id, String title, LocalDate periodStart, LocalDate periodEnd,
+                       int totalAlerts, int openAlerts, int criticalAlerts, int tamperAlerts,
+                       int blockedIps, int snapshotCount, int chainBroken, double integrityRate,
+                       double avgAckMinutes, List&lt;String&gt; topServers,
+<span class="fc" id="L39">                       Map&lt;Severity, Integer&gt; severityCounts) {</span>
+<span class="fc" id="L40">        this.id = id;</span>
+<span class="fc" id="L41">        this.title = title;</span>
+<span class="fc" id="L42">        this.periodStart = periodStart;</span>
+<span class="fc" id="L43">        this.periodEnd = periodEnd;</span>
+<span class="fc" id="L44">        this.generatedAt = Instant.now();</span>
+<span class="fc" id="L45">        this.totalAlerts = totalAlerts;</span>
+<span class="fc" id="L46">        this.openAlerts = openAlerts;</span>
+<span class="fc" id="L47">        this.criticalAlerts = criticalAlerts;</span>
+<span class="fc" id="L48">        this.tamperAlerts = tamperAlerts;</span>
+<span class="fc" id="L49">        this.blockedIps = blockedIps;</span>
+<span class="fc" id="L50">        this.snapshotCount = snapshotCount;</span>
+<span class="fc" id="L51">        this.chainBroken = chainBroken;</span>
+<span class="fc" id="L52">        this.integrityRate = integrityRate;</span>
+<span class="fc" id="L53">        this.avgAckMinutes = avgAckMinutes;</span>
+<span class="fc" id="L54">        this.topServers = Collections.unmodifiableList(topServers);</span>
+<span class="fc" id="L55">        this.severityCounts = Collections.unmodifiableMap(new LinkedHashMap&lt;Severity, Integer&gt;(severityCounts));</span>
+<span class="fc" id="L56">    }</span>
+
+    public String getOverview() {
+<span class="fc" id="L59">        StringBuilder buffer = new StringBuilder();</span>
+<span class="fc" id="L60">        buffer.append(&quot;报表编号：&quot;).append(id).append('\n');</span>
+<span class="fc" id="L61">        buffer.append(&quot;统计周期：&quot;).append(periodStart).append(&quot; ~ &quot;).append(periodEnd).append('\n');</span>
+<span class="fc" id="L62">        buffer.append(String.format(&quot;告警总数：%d（未闭环 %d，严重 %d，篡改 %d）%n&quot;,</span>
+<span class="fc" id="L63">                totalAlerts, openAlerts, criticalAlerts, tamperAlerts));</span>
+<span class="fc" id="L64">        buffer.append(String.format(&quot;日志快照：%d 条，哈希链断裂：%d 条，完整性：%.1f%%%n&quot;,</span>
+<span class="fc" id="L65">                snapshotCount, chainBroken, integrityRate));</span>
+<span class="fc" id="L66">        buffer.append(String.format(&quot;当前阻断 IP：%d 个，平均确认耗时：%.1f 分钟%n&quot;,</span>
+<span class="fc" id="L67">                blockedIps, avgAckMinutes));</span>
+<span class="fc" id="L68">        buffer.append(&quot;告警级别分布：&quot;).append(severityCounts).append('\n');</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        buffer.append(&quot;告警最多的节点：&quot;).append(topServers.isEmpty() ? &quot;无&quot; : topServers);</span>
+<span class="fc" id="L70">        return buffer.toString();</span>
+    }
+
+<span class="fc" id="L73">    public String getId() { return id; }</span>
+<span class="fc" id="L74">    public String getTitle() { return title; }</span>
+
+<span class="fc" id="L76">    public LocalDate getPeriodStart() { return periodStart; }</span>
+<span class="fc" id="L77">    public LocalDate getPeriodEnd() { return periodEnd; }</span>
+
+<span class="fc" id="L79">    public Instant getGeneratedAt() { return generatedAt; }</span>
+<span class="fc" id="L80">    public int getTotalAlerts() { return totalAlerts; }</span>
+
+<span class="fc" id="L82">    public int getOpenAlerts() { return openAlerts; }</span>
+<span class="fc" id="L83">    public int getCriticalAlerts() { return criticalAlerts; }</span>
+
+<span class="fc" id="L85">    public int getTamperAlerts() { return tamperAlerts; }</span>
+<span class="fc" id="L86">    public int getBlockedIps() { return blockedIps; }</span>
+
+<span class="fc" id="L88">    public int getSnapshotCount() { return snapshotCount; }</span>
+<span class="fc" id="L89">    public int getChainBroken() { return chainBroken; }</span>
+
+<span class="fc" id="L91">    public double getIntegrityRate() { return integrityRate; }</span>
+<span class="fc" id="L92">    public double getAvgAckMinutes() { return avgAckMinutes; }</span>
+
+<span class="fc" id="L94">    public List&lt;String&gt; getTopServers() { return topServers; }</span>
+<span class="fc" id="L95">    public Map&lt;Severity, Integer&gt; getSeverityCounts() { return severityCounts; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

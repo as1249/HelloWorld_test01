@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OperationLog.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">OperationLog.java</span></div><h1>OperationLog.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Ids;
+
+import java.time.Instant;
+
+/**
+ * 审计操作日志。
+ *
+ * &lt;p&gt;记录「谁在什么时间对什么对象做了什么」，与业务日志分离，
+ * 用于满足等保审计要求，也是「记录操作日志」包含用例的落地实现。&lt;/p&gt;
+ */
+public class OperationLog {
+
+    private final String id;
+    private final String actorId;
+    private final String actorName;
+    private final String action;
+    private final String targetType;
+    private final String targetId;
+    private final String detail;
+    private final String result;
+    private final Instant createdAt;
+
+    private OperationLog(String id, String actorId, String actorName, String action,
+                         String targetType, String targetId, String detail,
+<span class="fc" id="L28">                         String result, Instant createdAt) {</span>
+<span class="fc" id="L29">        this.id = id;</span>
+<span class="fc" id="L30">        this.actorId = actorId;</span>
+<span class="fc" id="L31">        this.actorName = actorName;</span>
+<span class="fc" id="L32">        this.action = action;</span>
+<span class="fc" id="L33">        this.targetType = targetType;</span>
+<span class="fc" id="L34">        this.targetId = targetId;</span>
+<span class="fc" id="L35">        this.detail = detail;</span>
+<span class="fc" id="L36">        this.result = result;</span>
+<span class="fc" id="L37">        this.createdAt = createdAt;</span>
+<span class="fc" id="L38">    }</span>
+
+    public static OperationLog of(SysUser actor, String action, String targetType,
+                                  String targetId, String detail) {
+<span class="fc" id="L42">        return create(actor, action, targetType, targetId, detail, &quot;SUCCESS&quot;);</span>
+    }
+
+    public static OperationLog failure(SysUser actor, String action, String targetType,
+                                       String detail, String result) {
+<span class="fc" id="L47">        return create(actor, action, targetType, null, detail, result);</span>
+    }
+
+    public static OperationLog system(String action, String detail) {
+<span class="fc" id="L51">        return new OperationLog(Ids.next(&quot;OPLOG&quot;), &quot;SYSTEM&quot;, &quot;系统任务&quot;,</span>
+<span class="fc" id="L52">                Checks.requireText(action, &quot;操作类型&quot;), &quot;SYSTEM&quot;, null, detail, &quot;SUCCESS&quot;, Instant.now());</span>
+    }
+
+    private static OperationLog create(SysUser actor, String action, String targetType,
+                                       String targetId, String detail, String result) {
+<span class="fc" id="L57">        SysUser user = Checks.requireNotNull(actor, &quot;操作人&quot;);</span>
+<span class="fc" id="L58">        return new OperationLog(Ids.next(&quot;OPLOG&quot;), user.getId(), user.getDisplayName(),</span>
+<span class="fc" id="L59">                Checks.requireText(action, &quot;操作类型&quot;), targetType, targetId,</span>
+<span class="fc" id="L60">                detail, result, Instant.now());</span>
+    }
+
+<span class="fc" id="L63">    public String getId() { return id; }</span>
+<span class="nc" id="L64">    public String getActorId() { return actorId; }</span>
+
+<span class="nc" id="L66">    public String getActorName() { return actorName; }</span>
+<span class="nc" id="L67">    public String getAction() { return action; }</span>
+
+<span class="nc" id="L69">    public String getTargetType() { return targetType; }</span>
+<span class="nc" id="L70">    public String getTargetId() { return targetId; }</span>
+
+<span class="nc" id="L72">    public String getDetail() { return detail; }</span>
+<span class="nc" id="L73">    public String getResult() { return result; }</span>
+
+<span class="nc" id="L75">    public Instant getCreatedAt() { return createdAt; }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L79">        return actorName + &quot; &quot; + action + &quot; &quot; + detail;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

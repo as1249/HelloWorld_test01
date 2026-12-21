@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmailNotifier.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service.notify</a> &gt; <span class="el_source">EmailNotifier.java</span></div><h1>EmailNotifier.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service.notify;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 邮件通知渠道。
+ *
+ * &lt;p&gt;演示环境不依赖真实 SMTP 服务器，仅把收件人与正文输出到控制台；
+ * 生产接入 JavaMail 时替换 {@link #deliver} 实现即可，接口保持不变。&lt;/p&gt;
+ */
+public class EmailNotifier implements NotificationService {
+
+    private final List&lt;String&gt; recipients;
+    private final boolean mock;
+
+<span class="fc" id="L18">    public EmailNotifier(List&lt;String&gt; recipients, boolean mock) {</span>
+<span class="fc" id="L19">        this.recipients = Collections.unmodifiableList(new ArrayList&lt;String&gt;(recipients));</span>
+<span class="fc" id="L20">        this.mock = mock;</span>
+<span class="fc" id="L21">    }</span>
+
+    @Override
+    public String channel() {
+<span class="fc" id="L25">        return &quot;邮件&quot;;</span>
+    }
+
+    @Override
+    public boolean send(NotificationMessage message) {
+<span class="fc bfc" id="L30" title="All 4 branches covered.">        if (message == null || recipients.isEmpty()) {</span>
+<span class="fc" id="L31">            return false;</span>
+        }
+<span class="fc" id="L33">        return deliver(message);</span>
+    }
+
+    private boolean deliver(NotificationMessage message) {
+<span class="fc" id="L37">        String subject = &quot;[&quot; + message.getSeverity().getLabel() + &quot;] &quot; + message.getTitle();</span>
+<span class="fc" id="L38">        System.out.println(&quot;[邮件] 收件人 &quot; + recipients + &quot;，主题：&quot; + subject</span>
+<span class="pc bpc" id="L39" title="1 of 2 branches missed.">                + &quot;（&quot; + (mock ? &quot;模拟发送&quot; : &quot;真实 SMTP&quot;) + &quot;）&quot;);</span>
+<span class="fc" id="L40">        return true;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

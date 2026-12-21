@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BlockService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service</a> &gt; <span class="el_source">BlockService.java</span></div><h1>BlockService.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.domain.Alert;
+import com.jnu.sam.domain.BlockRecord;
+import com.jnu.sam.domain.OperationLog;
+import com.jnu.sam.domain.Permission;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.repository.BlockRecordRepository;
+import com.jnu.sam.repository.OperationLogRepository;
+import com.jnu.sam.service.firewall.FirewallGateway;
+
+import java.util.List;
+
+/**
+ * 攻击源阻断服务。
+ *
+ * &lt;p&gt;串联「告警 → 防火墙规则 → 阻断记录 → 操作日志」四个动作，
+ * 保证处置过程可追溯；重复阻断同一 IP 会被拒绝，避免规则堆积。&lt;/p&gt;
+ */
+public class BlockService {
+
+    public static final long DEFAULT_DURATION_SECONDS = 24 * 60 * 60L;
+
+    private final BlockRecordRepository blocks;
+    private final FirewallGateway firewall;
+    private final AlertService alertService;
+    private final OperationLogRepository operationLogs;
+
+    public BlockService(BlockRecordRepository blocks, FirewallGateway firewall,
+<span class="fc" id="L33">                        AlertService alertService, OperationLogRepository operationLogs) {</span>
+<span class="fc" id="L34">        this.blocks = blocks;</span>
+<span class="fc" id="L35">        this.firewall = firewall;</span>
+<span class="fc" id="L36">        this.alertService = alertService;</span>
+<span class="fc" id="L37">        this.operationLogs = operationLogs;</span>
+<span class="fc" id="L38">    }</span>
+
+    public BlockRecord block(String ip, String reason, SysUser operator, String alertId) {
+<span class="fc" id="L41">        AuthService.checkPermission(operator, Permission.ALERT_BLOCK);</span>
+<span class="fc" id="L42">        String address = Checks.requireIpv4(ip);</span>
+<span class="fc" id="L43">        String cause = Checks.requireText(reason, &quot;阻断原因&quot;);</span>
+<span class="pc bpc" id="L44" title="1 of 4 branches missed.">        if (blocks.findActiveByIp(address).isPresent() || firewall.isBlocked(address)) {</span>
+<span class="fc" id="L45">            throw new BizException(ErrorCode.CONFLICT, &quot;该 IP 已处于阻断状态：&quot; + address);</span>
+        }
+<span class="fc" id="L47">        String ruleId = firewall.block(address, DEFAULT_DURATION_SECONDS);</span>
+<span class="fc" id="L48">        BlockRecord record = BlockRecord.create(address, cause, operator, alertId,</span>
+                ruleId, DEFAULT_DURATION_SECONDS);
+<span class="fc" id="L50">        blocks.save(record);</span>
+<span class="fc" id="L51">        operationLogs.save(OperationLog.of(operator, &quot;BLOCK_IP&quot;, &quot;BLOCK_RECORD&quot;, record.getId(),</span>
+                &quot;阻断 &quot; + address + &quot;，原因：&quot; + reason + &quot;，规则：&quot; + ruleId));
+<span class="fc" id="L53">        return record;</span>
+    }
+
+    public BlockRecord blockAlertSource(String alertId, SysUser operator) {
+<span class="fc" id="L57">        Alert alert = alertService.require(alertId);</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (Checks.isBlank(alert.getSourceIp())) {</span>
+<span class="fc" id="L59">            throw new BizException(ErrorCode.PARAM_INVALID, &quot;该告警没有可阻断的来源 IP&quot;);</span>
+        }
+<span class="fc" id="L61">        return block(alert.getSourceIp(), &quot;处置告警 &quot; + alert.getId() + &quot;：&quot; + alert.getTitle(),</span>
+<span class="fc" id="L62">                operator, alert.getId());</span>
+    }
+
+    public boolean unblock(String ip, SysUser operator) {
+<span class="fc" id="L66">        AuthService.checkPermission(operator, Permission.ALERT_BLOCK);</span>
+<span class="fc" id="L67">        String address = Checks.requireIpv4(ip);</span>
+<span class="fc" id="L68">        BlockRecord record = blocks.findActiveByIp(address)</span>
+<span class="fc" id="L69">                .orElseThrow(() -&gt; new BizException(ErrorCode.NOT_FOUND,</span>
+                        &quot;该 IP 当前没有被阻断：&quot; + address));
+<span class="fc" id="L71">        boolean removed = firewall.unblock(record.getFirewallRuleId());</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (!removed) {</span>
+<span class="nc" id="L73">            throw new BizException(ErrorCode.EXTERNAL_FAILURE,</span>
+<span class="nc" id="L74">                    &quot;防火墙规则删除失败：&quot; + record.getFirewallRuleId());</span>
+        }
+<span class="fc" id="L76">        record.release(operator.getDisplayName());</span>
+<span class="fc" id="L77">        blocks.save(record);</span>
+<span class="fc" id="L78">        operationLogs.save(OperationLog.of(operator, &quot;UNBLOCK_IP&quot;, &quot;BLOCK_RECORD&quot;,</span>
+<span class="fc" id="L79">                record.getId(), &quot;解除阻断 &quot; + address));</span>
+<span class="fc" id="L80">        return true;</span>
+    }
+
+    public boolean isBlocked(String ip) {
+<span class="fc" id="L84">        return blocks.findActiveByIp(ip).isPresent();</span>
+    }
+
+    public List&lt;BlockRecord&gt; activeBlocks() {
+<span class="nc" id="L88">        return blocks.findActive();</span>
+    }
+
+    public int countActive() {
+<span class="fc" id="L92">        return blocks.countActive();</span>
+    }
+
+    public List&lt;String&gt; firewallRules() {
+<span class="fc" id="L96">        return firewall.listRules();</span>
+    }
+
+    public String firewallName() {
+<span class="fc" id="L100">        return firewall.name();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

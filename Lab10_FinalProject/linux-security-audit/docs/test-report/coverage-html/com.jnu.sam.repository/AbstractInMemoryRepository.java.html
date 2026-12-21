@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AbstractInMemoryRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.repository</a> &gt; <span class="el_source">AbstractInMemoryRepository.java</span></div><h1>AbstractInMemoryRepository.java</h1><pre class="source lang-java linenums">package com.jnu.sam.repository;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * 基于 {@link ConcurrentHashMap} 的内存仓储基类。
+ *
+ * &lt;p&gt;实验阶段用于快速验证业务逻辑；生产环境替换为 MyBatis/JPA 实现时，
+ * 只需保持 {@link Repository} 语义一致。&lt;/p&gt;
+ *
+ * @param &lt;T&gt; 实体类型
+ */
+public abstract class AbstractInMemoryRepository&lt;T&gt; implements Repository&lt;T&gt; {
+
+<span class="fc" id="L21">    private final Map&lt;String, T&gt; store = new ConcurrentHashMap&lt;String, T&gt;();</span>
+    private final Function&lt;T, String&gt; idGetter;
+
+<span class="fc" id="L24">    protected AbstractInMemoryRepository(Function&lt;T, String&gt; idGetter) {</span>
+<span class="fc" id="L25">        this.idGetter = idGetter;</span>
+<span class="fc" id="L26">    }</span>
+
+    @Override
+    public T save(T entity) {
+<span class="pc bpc" id="L30" title="1 of 2 branches missed.">        if (entity == null) {</span>
+<span class="nc" id="L31">            throw new IllegalArgumentException(&quot;保存的实体不能为空&quot;);</span>
+        }
+<span class="fc" id="L33">        store.put(idGetter.apply(entity), entity);</span>
+<span class="fc" id="L34">        return entity;</span>
+    }
+
+    @Override
+    public Optional&lt;T&gt; findById(String id) {
+<span class="pc bpc" id="L39" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L40">            return Optional.empty();</span>
+        }
+<span class="fc" id="L42">        return Optional.ofNullable(store.get(id));</span>
+    }
+
+    @Override
+    public List&lt;T&gt; findAll() {
+<span class="fc" id="L47">        return new ArrayList&lt;T&gt;(store.values());</span>
+    }
+
+    @Override
+    public boolean deleteById(String id) {
+<span class="pc bpc" id="L52" title="2 of 4 branches missed.">        return id != null &amp;&amp; store.remove(id) != null;</span>
+    }
+
+    @Override
+    public long count() {
+<span class="fc" id="L57">        return store.size();</span>
+    }
+
+    public void clear() {
+<span class="nc" id="L61">        store.clear();</span>
+<span class="nc" id="L62">    }</span>
+
+    protected List&lt;T&gt; filter(Predicate&lt;T&gt; predicate) {
+<span class="fc" id="L65">        List&lt;T&gt; result = new ArrayList&lt;T&gt;();</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (T entity : store.values()) {</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (predicate.test(entity)) {</span>
+<span class="fc" id="L68">                result.add(entity);</span>
+            }
+<span class="fc" id="L70">        }</span>
+<span class="fc" id="L71">        return result;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

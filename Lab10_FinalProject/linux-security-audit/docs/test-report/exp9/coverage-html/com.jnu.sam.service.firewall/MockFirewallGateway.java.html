@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MockFirewallGateway.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.service.firewall</a> &gt; <span class="el_source">MockFirewallGateway.java</span></div><h1>MockFirewallGateway.java</h1><pre class="source lang-java linenums">package com.jnu.sam.service.firewall;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.TimeUtils;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * 模拟防火墙网关。
+ *
+ * &lt;p&gt;不再调用真实系统命令，而是维护一份内存规则表，并打印等价的
+ * {@code iptables} 命令，便于在 Windows 开发机上演示阻断流程。&lt;/p&gt;
+ */
+<span class="fc" id="L19">public class MockFirewallGateway implements FirewallGateway {</span>
+
+<span class="fc" id="L21">    private final Map&lt;String, Rule&gt; rules = new LinkedHashMap&lt;String, Rule&gt;();</span>
+<span class="fc" id="L22">    private final AtomicInteger sequence = new AtomicInteger(0);</span>
+
+    @Override
+    public String name() {
+<span class="fc" id="L26">        return &quot;MockFirewall(iptables)&quot;;</span>
+    }
+
+    @Override
+    public synchronized String block(String ip, long durationSeconds) {
+<span class="fc" id="L31">        String address = Checks.requireIpv4(ip);</span>
+<span class="fc" id="L32">        String ruleId = String.format(&quot;IPT-%04d&quot;, Integer.valueOf(sequence.incrementAndGet()));</span>
+<span class="pc bpc" id="L33" title="1 of 2 branches missed.">        Instant expireAt = durationSeconds &gt; 0 ? Instant.now().plusSeconds(durationSeconds) : null;</span>
+<span class="fc" id="L34">        rules.put(ruleId, new Rule(address, Instant.now(), expireAt));</span>
+<span class="fc" id="L35">        System.out.println(&quot;[防火墙] 执行：iptables -I INPUT -s &quot; + address + &quot; -j DROP  (规则 &quot; + ruleId + &quot;)&quot;);</span>
+<span class="fc" id="L36">        return ruleId;</span>
+    }
+
+    @Override
+    public synchronized boolean unblock(String ruleId) {
+<span class="fc" id="L41">        Rule removed = rules.remove(ruleId);</span>
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (removed == null) {</span>
+<span class="nc" id="L43">            return false;</span>
+        }
+<span class="fc" id="L45">        System.out.println(&quot;[防火墙] 执行：iptables -D INPUT -s &quot; + removed.ip + &quot; -j DROP  (规则 &quot; + ruleId + &quot;)&quot;);</span>
+<span class="fc" id="L46">        return true;</span>
+    }
+
+    @Override
+    public synchronized boolean isBlocked(String ip) {
+<span class="fc" id="L51">        Instant now = Instant.now();</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        for (Rule rule : rules.values()) {</span>
+<span class="pc bpc" id="L53" title="1 of 4 branches missed.">            if (rule.ip.equals(ip) &amp;&amp; rule.activeAt(now)) {</span>
+<span class="fc" id="L54">                return true;</span>
+            }
+<span class="fc" id="L56">        }</span>
+<span class="fc" id="L57">        return false;</span>
+    }
+
+    @Override
+    public synchronized List&lt;String&gt; listRules() {
+<span class="fc" id="L62">        Instant now = Instant.now();</span>
+<span class="fc" id="L63">        List&lt;String&gt; result = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        for (Map.Entry&lt;String, Rule&gt; entry : rules.entrySet()) {</span>
+<span class="fc" id="L65">            Rule rule = entry.getValue();</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">            if (rule.activeAt(now)) {</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">                String expiry = rule.expireAt == null ? &quot;永久&quot; : TimeUtils.format(rule.expireAt);</span>
+<span class="fc" id="L68">                result.add(entry.getKey() + &quot; -&gt; DROP &quot; + rule.ip + &quot;（到期：&quot; + expiry + &quot;）&quot;);</span>
+            }
+<span class="fc" id="L70">        }</span>
+<span class="fc" id="L71">        return result;</span>
+    }
+
+    private static final class Rule {
+        private final String ip;
+        private final Instant createdAt;
+        private final Instant expireAt;
+
+<span class="fc" id="L79">        private Rule(String ip, Instant createdAt, Instant expireAt) {</span>
+<span class="fc" id="L80">            this.ip = ip;</span>
+<span class="fc" id="L81">            this.createdAt = createdAt;</span>
+<span class="fc" id="L82">            this.expireAt = expireAt;</span>
+<span class="fc" id="L83">        }</span>
+
+        private boolean activeAt(Instant now) {
+<span class="pc bpc" id="L86" title="2 of 4 branches missed.">            return expireAt == null || now.isBefore(expireAt);</span>
+        }
+
+        @SuppressWarnings(&quot;unused&quot;)
+        private Instant getCreatedAt() {
+<span class="nc" id="L91">            return createdAt;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

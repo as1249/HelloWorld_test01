@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApplicationContext.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.app</a> &gt; <span class="el_source">ApplicationContext.java</span></div><h1>ApplicationContext.java</h1><pre class="source lang-java linenums">package com.jnu.sam.app;
+
+import com.jnu.sam.domain.AlertRule;
+import com.jnu.sam.domain.AlertType;
+import com.jnu.sam.domain.Role;
+import com.jnu.sam.domain.Severity;
+import com.jnu.sam.domain.SysUser;
+import com.jnu.sam.repository.AlertRepository;
+import com.jnu.sam.repository.AlertRuleRepository;
+import com.jnu.sam.repository.BlockRecordRepository;
+import com.jnu.sam.repository.LogSnapshotRepository;
+import com.jnu.sam.repository.MetricRepository;
+import com.jnu.sam.repository.OperationLogRepository;
+import com.jnu.sam.repository.ServerNodeRepository;
+import com.jnu.sam.repository.UserRepository;
+import com.jnu.sam.service.AlertService;
+import com.jnu.sam.service.AuthService;
+import com.jnu.sam.service.BlockService;
+import com.jnu.sam.service.DashboardService;
+import com.jnu.sam.service.LogAuditService;
+import com.jnu.sam.service.MonitorService;
+import com.jnu.sam.service.ReportService;
+import com.jnu.sam.service.firewall.MockFirewallGateway;
+import com.jnu.sam.service.notify.CompositeNotifier;
+import com.jnu.sam.service.notify.ConsoleNotifier;
+import com.jnu.sam.service.notify.DingTalkNotifier;
+import com.jnu.sam.service.notify.EmailNotifier;
+import com.jnu.sam.service.notify.NotificationService;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 应用装配上下文。
+ *
+ * &lt;p&gt;采用「手工依赖注入」替代框架：在构造函数中自底向上装配仓储、网关与服务，
+ * 让模块依赖关系一目了然，也便于实验环境下直接运行。真实项目可替换为
+ * Spring 的组件扫描，业务代码无需改动。&lt;/p&gt;
+ */
+public final class ApplicationContext {
+
+    private final UserRepository users;
+    private final ServerNodeRepository servers;
+    private final MetricRepository metrics;
+    private final LogSnapshotRepository snapshots;
+    private final AlertRepository alerts;
+    private final OperationLogRepository operationLogs;
+    private final BlockRecordRepository blocks;
+    private final AlertRuleRepository rules;
+
+    private final CompositeNotifier notifier;
+    private final MockFirewallGateway firewall;
+
+    private final AuthService authService;
+    private final AlertService alertService;
+    private final MonitorService monitorService;
+    private final LogAuditService logAuditService;
+    private final BlockService blockService;
+    private final ReportService reportService;
+    private final DashboardService dashboardService;
+
+<span class="nc" id="L62">    private ApplicationContext() {</span>
+<span class="nc" id="L63">        this.users = new UserRepository();</span>
+<span class="nc" id="L64">        this.servers = new ServerNodeRepository();</span>
+<span class="nc" id="L65">        this.metrics = new MetricRepository();</span>
+<span class="nc" id="L66">        this.snapshots = new LogSnapshotRepository();</span>
+<span class="nc" id="L67">        this.alerts = new AlertRepository();</span>
+<span class="nc" id="L68">        this.operationLogs = new OperationLogRepository();</span>
+<span class="nc" id="L69">        this.blocks = new BlockRecordRepository();</span>
+<span class="nc" id="L70">        this.rules = new AlertRuleRepository();</span>
+
+<span class="nc" id="L72">        List&lt;NotificationService&gt; channels = new ArrayList&lt;NotificationService&gt;();</span>
+<span class="nc" id="L73">        channels.add(new ConsoleNotifier());</span>
+<span class="nc" id="L74">        channels.add(new DingTalkNotifier(&quot;&quot;, true));</span>
+<span class="nc" id="L75">        List&lt;String&gt; recipients = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L76">        recipients.add(&quot;sec-audit@example.com&quot;);</span>
+<span class="nc" id="L77">        channels.add(new EmailNotifier(recipients, true));</span>
+<span class="nc" id="L78">        this.notifier = new CompositeNotifier(channels);</span>
+<span class="nc" id="L79">        this.firewall = new MockFirewallGateway();</span>
+
+<span class="nc" id="L81">        this.authService = new AuthService(users, operationLogs);</span>
+<span class="nc" id="L82">        this.alertService = new AlertService(alerts, notifier, operationLogs);</span>
+<span class="nc" id="L83">        this.monitorService = new MonitorService(servers, metrics, rules, alertService, operationLogs);</span>
+<span class="nc" id="L84">        this.logAuditService = new LogAuditService(snapshots, servers, alertService, operationLogs);</span>
+<span class="nc" id="L85">        this.blockService = new BlockService(blocks, firewall, alertService, operationLogs);</span>
+<span class="nc" id="L86">        this.reportService = new ReportService(alerts, snapshots, blocks, servers);</span>
+<span class="nc" id="L87">        this.dashboardService = new DashboardService(servers, alerts, blocks, operationLogs);</span>
+<span class="nc" id="L88">    }</span>
+
+    public static ApplicationContext bootstrap() {
+<span class="nc" id="L91">        ApplicationContext context = new ApplicationContext();</span>
+<span class="nc" id="L92">        context.seed();</span>
+<span class="nc" id="L93">        return context;</span>
+    }
+
+    private void seed() {
+<span class="nc" id="L97">        users.save(SysUser.create(&quot;admin&quot;, &quot;系统管理员&quot;, Role.ADMIN, &quot;Admin@123&quot;));</span>
+<span class="nc" id="L98">        users.save(SysUser.create(&quot;auditor&quot;, &quot;安全审计员&quot;, Role.AUDITOR, &quot;Audit@123&quot;));</span>
+
+<span class="nc" id="L100">        rules.save(AlertRule.metricRule(&quot;CPU 使用率告警&quot;, AlertType.METRIC_CPU,</span>
+                Severity.HIGH, 85D, 300L));
+<span class="nc" id="L102">        rules.save(AlertRule.metricRule(&quot;内存使用率告警&quot;, AlertType.METRIC_MEMORY,</span>
+                Severity.HIGH, 90D, 300L));
+<span class="nc" id="L104">        rules.save(AlertRule.metricRule(&quot;磁盘使用率告警&quot;, AlertType.METRIC_DISK,</span>
+                Severity.CRITICAL, 90D, 600L));
+<span class="nc" id="L106">    }</span>
+
+<span class="nc" id="L108">    public UserRepository getUsers() { return users; }</span>
+<span class="nc" id="L109">    public ServerNodeRepository getServers() { return servers; }</span>
+
+<span class="nc" id="L111">    public MetricRepository getMetrics() { return metrics; }</span>
+<span class="nc" id="L112">    public LogSnapshotRepository getSnapshots() { return snapshots; }</span>
+
+<span class="nc" id="L114">    public AlertRepository getAlerts() { return alerts; }</span>
+<span class="nc" id="L115">    public OperationLogRepository getOperationLogs() { return operationLogs; }</span>
+
+<span class="nc" id="L117">    public BlockRecordRepository getBlocks() { return blocks; }</span>
+<span class="nc" id="L118">    public AlertRuleRepository getRules() { return rules; }</span>
+
+<span class="nc" id="L120">    public CompositeNotifier getNotifier() { return notifier; }</span>
+<span class="nc" id="L121">    public MockFirewallGateway getFirewall() { return firewall; }</span>
+
+<span class="nc" id="L123">    public AuthService getAuthService() { return authService; }</span>
+<span class="nc" id="L124">    public AlertService getAlertService() { return alertService; }</span>
+
+<span class="nc" id="L126">    public MonitorService getMonitorService() { return monitorService; }</span>
+<span class="nc" id="L127">    public LogAuditService getLogAuditService() { return logAuditService; }</span>
+
+<span class="nc" id="L129">    public BlockService getBlockService() { return blockService; }</span>
+<span class="nc" id="L130">    public ReportService getReportService() { return reportService; }</span>
+
+<span class="nc" id="L132">    public DashboardService getDashboardService() { return dashboardService; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

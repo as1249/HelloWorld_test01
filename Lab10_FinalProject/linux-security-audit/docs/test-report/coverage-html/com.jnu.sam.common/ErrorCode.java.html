@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ErrorCode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.common</a> &gt; <span class="el_source">ErrorCode.java</span></div><h1>ErrorCode.java</h1><pre class="source lang-java linenums">package com.jnu.sam.common;
+
+/**
+ * 统一错误码。
+ *
+ * &lt;p&gt;错误码区分「参数问题 / 认证授权问题 / 资源状态问题 / 外部依赖问题」四类，
+ * 便于表现层根据错误类型决定提示方式。&lt;/p&gt;
+ */
+<span class="fc" id="L9">public enum ErrorCode {</span>
+
+<span class="fc" id="L11">    SUCCESS(0, &quot;成功&quot;),</span>
+<span class="fc" id="L12">    PARAM_INVALID(1001, &quot;参数不合法&quot;),</span>
+<span class="fc" id="L13">    UNAUTHORIZED(1002, &quot;未认证或登录状态失效&quot;),</span>
+<span class="fc" id="L14">    FORBIDDEN(1003, &quot;权限不足&quot;),</span>
+<span class="fc" id="L15">    NOT_FOUND(1004, &quot;资源不存在&quot;),</span>
+<span class="fc" id="L16">    CONFLICT(1005, &quot;资源状态冲突&quot;),</span>
+<span class="fc" id="L17">    ILLEGAL_STATE(1006, &quot;当前状态不允许该操作&quot;),</span>
+<span class="fc" id="L18">    EXTERNAL_FAILURE(1007, &quot;外部依赖调用失败&quot;);</span>
+
+    private final int code;
+    private final String message;
+
+<span class="fc" id="L23">    ErrorCode(int code, String message) {</span>
+<span class="fc" id="L24">        this.code = code;</span>
+<span class="fc" id="L25">        this.message = message;</span>
+<span class="fc" id="L26">    }</span>
+
+<span class="nc" id="L28">    public int getCode() { return code; }</span>
+<span class="nc" id="L29">    public String getMessage() { return message; }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L33">        return code + &quot;:&quot; + message;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

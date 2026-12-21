@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TamperAlert.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">TamperAlert.java</span></div><h1>TamperAlert.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.Ids;
+
+import java.time.Instant;
+
+/**
+ * 日志篡改告警。
+ *
+ * &lt;p&gt;继承 {@link Alert} 复用告警状态流转，并扩展日志文件路径、期望摘要、
+ * 实际摘要与关联快照 ID，用于支撑「查看告警时展示哈希指纹详情」的包含用例。&lt;/p&gt;
+ */
+public class TamperAlert extends Alert {
+
+    private final String filePath;
+    private final String expectedHash;
+    private final String actualHash;
+    private final String snapshotId;
+
+    private TamperAlert(String id, Severity severity, String serverId, String sourceIp,
+                        String title, String detail, String filePath, String expectedHash,
+                        String actualHash, String snapshotId) {
+<span class="fc" id="L24">        super(id, AlertType.LOG_TAMPER, severity, serverId, sourceIp, title, detail, Instant.now());</span>
+<span class="fc" id="L25">        this.filePath = filePath;</span>
+<span class="fc" id="L26">        this.expectedHash = expectedHash;</span>
+<span class="fc" id="L27">        this.actualHash = actualHash;</span>
+<span class="fc" id="L28">        this.snapshotId = snapshotId;</span>
+<span class="fc" id="L29">    }</span>
+
+    public static TamperAlert create(String serverId, String sourceIp, String filePath,
+                                     String expectedHash, String actualHash, String snapshotId,
+                                     Severity severity) {
+<span class="fc" id="L34">        String path = Checks.requireText(filePath, &quot;日志文件路径&quot;);</span>
+<span class="fc" id="L35">        String detail = String.format(</span>
+                &quot;文件 %s 的内容摘要与基线不一致。期望 SHA-256：%s；实际 SHA-256：%s。&quot;
+                        + &quot;可能存在越权修改或日志注入行为，请立即核查。&quot;,
+                path, expectedHash, actualHash);
+<span class="fc" id="L39">        return new TamperAlert(Ids.next(&quot;ALT&quot;), severity, serverId, sourceIp,</span>
+                &quot;检测到日志文件被篡改&quot;, detail, path, expectedHash, actualHash, snapshotId);
+    }
+
+<span class="fc" id="L43">    public String getFilePath() { return filePath; }</span>
+<span class="fc" id="L44">    public String getExpectedHash() { return expectedHash; }</span>
+
+<span class="fc" id="L46">    public String getActualHash() { return actualHash; }</span>
+<span class="fc" id="L47">    public String getSnapshotId() { return snapshotId; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

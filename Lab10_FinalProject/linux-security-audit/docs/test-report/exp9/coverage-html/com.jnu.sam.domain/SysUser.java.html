@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SysUser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.jnu.sam.domain</a> &gt; <span class="el_source">SysUser.java</span></div><h1>SysUser.java</h1><pre class="source lang-java linenums">package com.jnu.sam.domain;
+
+import com.jnu.sam.common.BizException;
+import com.jnu.sam.common.Checks;
+import com.jnu.sam.common.ErrorCode;
+import com.jnu.sam.common.Ids;
+import com.jnu.sam.util.Passwords;
+
+import java.time.Instant;
+
+/**
+ * 系统用户。
+ *
+ * &lt;p&gt;口令不以明文保存：创建时生成随机盐值，使用 PBKDF2 散列后仅持久化
+ * 散列值与盐值。用户权限由角色间接决定，符合 RBAC 设计。&lt;/p&gt;
+ */
+public class SysUser {
+
+    private final String id;
+    private final String username;
+    private final String displayName;
+    private final Role role;
+    private final Instant createdAt;
+    private String passwordHash;
+    private String salt;
+    private boolean enabled;
+    private Instant lastLoginAt;
+
+    private SysUser(String id, String username, String displayName, Role role,
+<span class="fc" id="L30">                    String passwordHash, String salt, Instant createdAt) {</span>
+<span class="fc" id="L31">        this.id = id;</span>
+<span class="fc" id="L32">        this.username = username;</span>
+<span class="fc" id="L33">        this.displayName = displayName;</span>
+<span class="fc" id="L34">        this.role = role;</span>
+<span class="fc" id="L35">        this.passwordHash = passwordHash;</span>
+<span class="fc" id="L36">        this.salt = salt;</span>
+<span class="fc" id="L37">        this.createdAt = createdAt;</span>
+<span class="fc" id="L38">        this.enabled = true;</span>
+<span class="fc" id="L39">    }</span>
+
+    public static SysUser create(String username, String displayName, Role role, String rawPassword) {
+<span class="fc" id="L42">        String name = Checks.requireText(username, &quot;用户名&quot;);</span>
+<span class="fc" id="L43">        Checks.require(name.matches(&quot;[A-Za-z0-9_]{3,32}&quot;),</span>
+                &quot;用户名只能由字母、数字与下划线组成，长度为 3-32 个字符&quot;);
+<span class="fc" id="L45">        String shown = Checks.requireText(displayName, &quot;显示名称&quot;);</span>
+<span class="fc" id="L46">        Role assignedRole = Checks.requireNotNull(role, &quot;角色&quot;);</span>
+<span class="fc" id="L47">        String raw = Checks.requireText(rawPassword, &quot;初始密码&quot;);</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        Checks.require(raw.length() &gt;= 6, &quot;密码长度不能少于 6 位&quot;);</span>
+<span class="fc" id="L49">        String salt = Passwords.newSalt();</span>
+<span class="fc" id="L50">        return new SysUser(Ids.next(&quot;USR&quot;), name, shown, assignedRole,</span>
+<span class="fc" id="L51">                Passwords.hash(raw, salt), salt, Instant.now());</span>
+    }
+
+    public boolean verifyPassword(String rawPassword) {
+<span class="fc bfc" id="L55" title="All 4 branches covered.">        return enabled &amp;&amp; Passwords.matches(rawPassword, salt, passwordHash);</span>
+    }
+
+    public boolean hasPermission(Permission permission) {
+<span class="fc bfc" id="L59" title="All 4 branches covered.">        return enabled &amp;&amp; role.has(permission);</span>
+    }
+
+    public void changePassword(String oldRawPassword, String newRawPassword) {
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        if (!verifyPassword(oldRawPassword)) {</span>
+<span class="fc" id="L64">            throw new BizException(ErrorCode.UNAUTHORIZED, &quot;原密码不正确&quot;);</span>
+        }
+<span class="fc" id="L66">        String raw = Checks.requireText(newRawPassword, &quot;新密码&quot;);</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        Checks.require(raw.length() &gt;= 6, &quot;密码长度不能少于 6 位&quot;);</span>
+<span class="fc" id="L68">        this.salt = Passwords.newSalt();</span>
+<span class="fc" id="L69">        this.passwordHash = Passwords.hash(raw, this.salt);</span>
+<span class="fc" id="L70">    }</span>
+
+    public void recordLogin(Instant time) {
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        this.lastLoginAt = time == null ? Instant.now() : time;</span>
+<span class="fc" id="L74">    }</span>
+
+    public void disable() {
+<span class="fc" id="L77">        this.enabled = false;</span>
+<span class="fc" id="L78">    }</span>
+
+    public void enable() {
+<span class="fc" id="L81">        this.enabled = true;</span>
+<span class="fc" id="L82">    }</span>
+
+<span class="fc" id="L84">    public String getId() { return id; }</span>
+<span class="fc" id="L85">    public String getUsername() { return username; }</span>
+
+<span class="fc" id="L87">    public String getDisplayName() { return displayName; }</span>
+<span class="fc" id="L88">    public Role getRole() { return role; }</span>
+
+<span class="fc" id="L90">    public String getRoleLabel() { return role.getLabel(); }</span>
+<span class="fc" id="L91">    public boolean isEnabled() { return enabled; }</span>
+
+<span class="fc" id="L93">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="fc" id="L94">    public Instant getLastLoginAt() { return lastLoginAt; }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L98">        return displayName + &quot;(&quot; + username + &quot;, &quot; + role.getLabel() + &quot;)&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
