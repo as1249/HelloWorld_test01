@@ -29,7 +29,7 @@
 | 实验 6 编码规范与模块化编程 | `Lab10_FinalProject/linux-security-audit/` | 53 个主代码文件、3,928 行；README、数据库脚本 |
 | 实验 7 版本控制与团队协作 | `Lab7_VersionControl/` | 分支策略、PR 审查、冲突解决、协作规范、过程截图 |
 | 实验 8 单元测试 | `Lab8_UnitTest/` | 91 个单元测试全部通过、JaCoCo 覆盖率 76.6%（核心 84.4%） |
-| 实验 9 集成测试 | `Lab9_IntegrationTest/` | 21 个集成测试 + 91 个单元测试共 112 个全部通过；3 条缺陷记录 |
+| 实验 9 集成测试 | `Lab9_IntegrationTest/` | 21 个集成测试 + 91 个单元测试共 112 个全部通过；3 条缺陷记录（[#1](https://github.com/as1249/HelloWorld_test01/issues/1)、[#2](https://github.com/as1249/HelloWorld_test01/issues/2)、[#3](https://github.com/as1249/HelloWorld_test01/issues/3)） |
 | 实验 10 综合项目实战 | `Lab10_FinalProject/` | 最终报告、演示结果、完整源项目 |
 
 ## 最终项目概况

@@ -1,19 +1,17 @@
 # 实验九 GitHub Issues 缺陷记录
 
-本目录按 GitHub Issue 模板整理了 3 条缺陷记录，对应实验八发现、实验九做跨模块回归验证的问题：
+以下 3 条缺陷已提交到仓库 Issues，修复回归后已评论并关闭：
 
-| 编号 | 标题 | 状态 | 回归用例 |
+| 编号 | 标题 | 状态 | Issue 链接 |
 | --- | --- | --- | --- |
-| BUG-001 | 阻断原因为空时防火墙残留规则（规则泄漏） | 已修复 | BlockServiceTest、LogAuditFlowIntegrationTest |
-| BUG-002 | 通知补发失败后消息被丢弃 | 已修复 | NotifyTest、NotificationIntegrationTest |
-| BUG-003 | 同一毫秒内哈希链快照排序不稳定 | 已修复 | LogAuditServiceTest、LogAuditFlowIntegrationTest |
+| BUG-001 | 阻断原因为空时防火墙残留规则（规则泄漏） | Closed（已修复） | [#1](https://github.com/as1249/HelloWorld_test01/issues/1) |
+| BUG-002 | 通知补发失败后消息被丢弃 | Closed（已修复） | [#2](https://github.com/as1249/HelloWorld_test01/issues/2) |
+| BUG-003 | 同一毫秒内哈希链快照排序不稳定 | Closed（已修复） | [#3](https://github.com/as1249/HelloWorld_test01/issues/3) |
 
-## 在 GitHub 上提交的方法
+Issue 正文包含复现步骤、预期结果、实际结果、环境、修复方案与回归用例；本目录的 `BUG-*.md` 是内容备份。
 
-1. 打开项目仓库 → **Issues → New issue**；
-2. 标题分别填三个文件第一行的内容；
-3. 正文把对应 `.md` 文件中“复现步骤 / 预期结果 / 实际结果 / 环境 / 修复方案”的内容粘进去；
-4. 添加 label `bug`，指派给自己；
-5. 修复验证后写一条评论“已修复，回归用例通过”，再 **Close issue**。
+## 回归验证
 
-> 当前仓库没有单独的项目 GitHub 仓库链接时，可把这些记录保留在本目录并在报告中引用；如已在 GitHub 建仓库，按上述步骤提交即可。
+- BUG-001：`BlockServiceTest.blankReasonMustNotLeaveFirewallRule`、`LogAuditFlowIntegrationTest.tamperFlowFromBaselineToBlockAndReport`
+- BUG-002：`NotifyTest.compositeQueuesFailedMessageAndRetries`、`NotificationIntegrationTest.highSeverityAlertIsSentAndRetriedAfterChannelRecovers`
+- BUG-003：`LogAuditServiceTest.brokenChainIsDetectedAndAlerted`、`LogAuditFlowIntegrationTest.brokenChainAlertIsAggregatedInReport`

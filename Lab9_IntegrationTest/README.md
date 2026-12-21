@@ -25,13 +25,13 @@
 - 分模块：service 92.7%、domain 91.6%、firewall 94.6%、util 85.5%、repository 80.6%、notify 76.1%、app 27.3%
 - 首轮 111/112 通过，1 个失败是集成用例对操作日志条数预期写少一条，修正测试预期后全部通过（不涉及业务代码）
 
-## 缺陷记录（GitHub Issues 模板）
+## 缺陷记录（GitHub Issues，已关闭）
 
-`issues/` 目录按 GitHub Issue 模板整理了 3 条缺陷记录，包含标题、复现步骤、预期结果、实际结果、环境、修复方案与回归用例：
+以下 3 条缺陷已提交到仓库 Issues，修复回归后已评论并关闭；本地 Markdown 作为内容备份：
 
-- [BUG-001 阻断原因为空时防火墙残留规则](issues/BUG-001-firewall-leak.md)
-- [BUG-002 通知补发失败后消息被丢弃](issues/BUG-002-notify-retry.md)
-- [BUG-003 同一毫秒内哈希链快照排序不稳定](issues/BUG-003-chain-order.md)
+- [#1 BUG-001 阻断原因为空时防火墙残留规则](https://github.com/as1249/HelloWorld_test01/issues/1)（本地备份：[BUG-001-firewall-leak.md](issues/BUG-001-firewall-leak.md)）
+- [#2 BUG-002 通知补发失败后消息被丢弃](https://github.com/as1249/HelloWorld_test01/issues/2)（本地备份：[BUG-002-notify-retry.md](issues/BUG-002-notify-retry.md)）
+- [#3 BUG-003 同一毫秒内哈希链快照排序不稳定](https://github.com/as1249/HelloWorld_test01/issues/3)（本地备份：[BUG-003-chain-order.md](issues/BUG-003-chain-order.md)）
 
 ## 文件
 
