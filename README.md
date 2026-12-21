@@ -16,7 +16,6 @@
 | 最终项目源码 | [Lab10_FinalProject/linux-security-audit/](Lab10_FinalProject/linux-security-audit/) |
 | 端到端演示结果 | [Lab10_FinalProject/demo.png](Lab10_FinalProject/demo.png) |
 | 团队协作仓库（实验七） | [lvguaaa/team-grade-system](https://github.com/lvguaaa/team-grade-system) |
-| 理论课汇报视频（2 分 40 秒，无声） | [Theory_Presentation/Linux服务器安全监控与审计平台-课程汇报.mp4](Theory_Presentation/Linux服务器安全监控与审计平台-课程汇报.mp4) |
 
 ## 实验导航
 
