@@ -34,4 +34,4 @@ javac -encoding UTF-8 -cp "build\classes;lib\junit-platform-console-standalone-1
 java -javaagent:lib/org.jacoco.agent-0.8.13-runtime.jar=destfile=build/jacoco.exec -jar lib/junit-platform-console-standalone-1.11.4.jar execute --class-path "build\classes;build\test-classes" --scan-class-path
 ```
 
-> 当前项目在实验九阶段又新增了 21 个集成测试，最新合计为 112 个用例、行覆盖率 80.9%（核心 86.4%），详见 `Lab9_IntegrationTest/`。
+> 当前项目在实验九阶段又新增了 21 个集成测试，答辩前再补充 WebServerIntegrationTest（2 个用例），最新合计为 114 个用例、行覆盖率 81.7%（核心 87.0%），详见 `Lab9_IntegrationTest/`。
